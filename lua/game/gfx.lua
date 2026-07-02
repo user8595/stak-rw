@@ -33,20 +33,36 @@ function gfx.dblocks(blk, x, y, w, h, a, col, tex, quad)
     end
 end
 
---TODO: Implement stencil clipping in outlines, conditional checks (?) & perspective effect support
 function gfx.doutline(persp, mtrx, w, h, col, a)
-    local woff, hoff = -w / 12, -h / 12
+    local oWd = 3 * (h / 32)
+    --TODO: Improve outline handling in perspective mode
     local p = (persp) and h / 8 or 0
+    lg.setColor(col[1], col[2], col[3], a)
     for y = 1, #mtrx do
         for x = 1, #mtrx[y] do
             local blk = mtrx[y][x]
             if blk ~= 0 then
-                lg.setColor(col[1], col[2], col[3], a)
-                lg.push()
-                lg.translate(woff, hoff - p)
-                -- i forgot basic aritmetic
-                lg.rectangle("fill", w * (x - 1), h * (y - 1), w - (woff * 2), (h + p) - (hoff * 2))
-                lg.pop()
+                -- oh my
+                if y - 1 > 0 then
+                    if mtrx[y - 1][x] == 0 then
+                        lg.rectangle("fill", w * (x - 1), (h * (y - 1)) - p, w, -oWd)
+                    end
+                end
+                if y + 1 <= #mtrx then
+                    if mtrx[y + 1][x] == 0 then
+                        lg.rectangle("fill", w * (x - 1), h * y, w, oWd)
+                    end
+                end
+                if x + 1 <= #mtrx[y] then
+                    if mtrx[y][x + 1] == 0 then
+                        lg.rectangle("fill", w * x, (h * (y - 1)) - p, oWd, h + p)
+                    end
+                end
+                if x - 1 > 0 then
+                    if mtrx[y][x - 1] == 0 then
+                        lg.rectangle("fill", w * (x - 1), (h * (y - 1)) - p, -oWd, h + p)
+                    end
+                end
             end
         end
     end

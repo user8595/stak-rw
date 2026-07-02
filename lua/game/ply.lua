@@ -11,6 +11,7 @@ local game     = require "lua.default.game"
 local lerp     = require "lua.lerp"
 local tClear   = require("lua.tClear")
 local tools    = require("lua.tools")
+local effect   = require("lua.game.effect")
 
 local lg, lk   = love.graphics, love.keyboard
 
@@ -126,7 +127,8 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         sGIdx = 1,
         lineEfct = {},
         lockEfct = {},
-        lPart = {},
+        lPartEfct = {},
+        fadeBlks = {},
         --TODO: Improve shake handling?
         sX = false,
         sY = false,
@@ -325,6 +327,10 @@ function ply:bAdd(blk, mtrx, x, y)
                 end
                 mtrx[1][x] = 0
             end
+            effect.removelockefct(self.lockEfct, y)
+            effect.removelockefct(self.lockEfct, y, true)
+            effect.removelockefct(self.fadeBlks, y)
+            effect.removelockefct(self.fadeBlks, y, true)
             self.lines = self.lines + 1
         end
     end
@@ -360,13 +366,13 @@ function ply:rot(d)
     end
 end
 
-function ply:shiftBlk(d, dt)
+function ply:shiftBlk(d, lowy, dt)
     if self.cblks and not self.isfail then
         local _, h = self:getBoardSize()
         if self.dastimer < self.das - dt then
             self.dastimer = self.dastimer + dt
         else
-            local lowestX = states.lowestShift(self.cblks[self.brot], self.brd, self.x, self.y, d)
+            local lowestX, lXy = states.lowestShift(self.cblks[self.brot], self.brd, self.x, self.y, d)
             if self.arr > 0 then
                 -- thats complex
                 local shft = (self.arr > 1) and 1 or (1 - self.arr) + 1
@@ -387,7 +393,7 @@ function ply:shiftBlk(d, dt)
                 end
 
                 if self.grav > h then
-                    for i = 1, #self.brd do
+                    for _ = 1, #self.brd do
                         if states.bMove(self.cblks[self.brot], self.brd, self.x, self.y + 1) then
                             self.y = self.y + 1
                         else
@@ -396,7 +402,7 @@ function ply:shiftBlk(d, dt)
                     end
                 end
             else
-                self.x = lowestX
+                self.x, self.y = lowestX, (self.grav > h or lowy) and lXy or self.y
             end
         end
     end
@@ -420,6 +426,20 @@ function ply:drop(dt)
 end
 
 function ply:lock()
+    for y = 1, #self.cblks[self.brot] do
+        for x = 1, #self.cblks[self.brot][y] do
+            local blk = self.cblks[self.brot][y][x]
+            local c = gCol[settings.colorscheme]
+            if blk ~= 0 then
+                effect.newlock(self.lockEfct, blk, x + self.x, y + self.y, settings.blkW, settings.blkH, 0, .7, 3.25,
+                    c.white)
+                if self.invis == 3 then
+                    effect.newlock(self.fadeBlks, blk, x + self.x, y + self.y, settings.blkW, settings.blkH, 2, 1, 3,
+                        c[tables.col[self.rotsys][blk]])
+                end
+            end
+        end
+    end
     self:bAdd(self.cblks[self.brot], self.brd, self.x, self.y)
     self.alreadyHold = false
     self:initPos()
@@ -437,6 +457,7 @@ end
 function ply:hDrop()
     self.y = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
     self:lock()
+    self.dastimer = 0
     self.isfail = self:getFail()
 end
 
@@ -533,8 +554,25 @@ function ply:update(dt)
             self.y = lowestY
         end
 
-        self.time = self.time + love.timer.getDelta()
+        self.time = self.time + dt
+    else
+        if next(self.lockEfct) ~= nil then
+            tClear(self.lockEfct)
+        end
+        if next(self.fadeBlks) ~= nil then
+            tClear(self.fadeBlks)
+        end
+        if next(self.lineEfct) ~= nil then
+            tClear(self.lineEfct)
+        end
+        if next(self.lPartEfct) ~= nil then
+            tClear(self.lPartEfct)
+        end
     end
+    effect.updatelock(self.lockEfct, dt)
+    effect.updatelock(self.fadeBlks, dt)
+    effect.updatelclear(self.lineEfct, dt)
+    effect.updatelpart(self.lPartEfct, dt)
 end
 
 ---draws side meter
@@ -573,7 +611,10 @@ function ply:drwTrgtLn(w, h, val, max, c, cnear)
         if self.hmult then
             lg.translate(0, h * hg)
         end
+        lg.setLineWidth(1)
+        lg.setLineWidth(1.5 * (h / 32))
         lg.line(0, h * (hg - y), w * wd, h * (hg - y))
+        lg.setLineWidth(1)
         lg.pop()
     end
 end
@@ -619,6 +660,40 @@ function ply:drwCurrentPiece(blkW, blkH)
     end
 end
 
+function ply:drwBoardOutline(blkW, blkH, persp)
+    local bwd, _ = self:getBoardSize()
+    local balp = (game.isPaused) and 0 or 1
+    local c = gCol[settings.colorscheme]
+    local co = (not self.isfail) and c.white or c.light_gray
+    if settings.outlineEfct then
+        lg.stencil(function()
+            lg.rectangle("fill", 0, 0, blkW * bwd, blkH * #self.brd)
+        end, "replace", 1)
+        lg.setStencilTest("equal", 1)
+        gfx.doutline(persp, self.brd, blkW, blkH, co, balp)
+        lg.setStencilTest()
+    end
+end
+
+function ply:drwBoardBlk(blkW, blkH)
+    local c = gCol[settings.colorscheme]
+    local balp = (game.isPaused) and 0 or 1
+
+    if settings.perspEfct then
+        gfx.dpersp(self.brd, blkW, blkH, balp, tables.col[self.rotsys], (self.isfail) and "gray" or nil)
+    end
+
+    for y = 1, #self.brd do
+        for x = 1, #self.brd[y] do
+            local blk = self.brd[y][x]
+            local col = (not self.isfail) and c[tables.col[self.rotsys][blk]] or c.gray
+            if blk ~= 0 then
+                gfx.dblocks(blk, x, y, blkW, blkH, balp, col, tex)
+            end
+        end
+    end
+end
+
 ---draws player board
 function ply:drawBrd(blkW, blkH)
     -- !NOTE
@@ -637,8 +712,6 @@ function ply:drawBrd(blkW, blkH)
     -- rendering a rectangle could render it offboard if self.hmult is true here
     lg.push()
     lg.translate(0, (self.hmult) and -(blkH * bhg) or 0)
-    local co = (not self.isfail) and c.white or c.light_gray
-    local balp = (game.isPaused) and 0 or 1
     -- duct tape
     for y = 1, #self.brd do
         for x = 1, #self.brd[y] do
@@ -649,37 +722,15 @@ function ply:drawBrd(blkW, blkH)
         end
     end
 
-    -- "just short circuit it"
-    if self.isfail or not self.invis or
-        self.isfail and self.invis then
-        if settings.outlineEfct then
-            lg.stencil(function()
-                lg.rectangle("fill", 0, 0, blkW * bwd, blkH * #self.brd)
-            end, "replace", 1)
-            lg.setStencilTest("greater", 0)
-            gfx.doutline(settings.perspEfct, self.brd, blkW, blkH, co, balp)
-            lg.setStencilTest()
-        end
-
-        if settings.perspEfct then
-            gfx.dpersp(self.brd, blkW, blkH, balp, tables.col[self.rotsys], (self.isfail) and "gray" or nil)
-        end
+    if self.invis == 2 or self.invis <= 0 or self.isfail then
+        self:drwBoardOutline(blkW, blkH, settings.perspEfct and self.invis ~= 2)
     end
-
-    for y = 1, #self.brd do
-        for x = 1, #self.brd[y] do
-            local blk = self.brd[y][x]
-            local col = (not self.isfail) and c[tables.col[self.rotsys][blk]] or c.gray
-            if self.isfail or not self.invis then
-                if blk ~= 0 then
-                    gfx.dblocks(blk, x, y, blkW, blkH, balp, col, tex)
-                end
-            end
-        end
+    if self.invis <= 0 or self.isfail then
+        self:drwBoardBlk(blkW, blkH)
     end
+    effect.drawlock(self.fadeBlks, true)
+    effect.drawlock(self.lockEfct)
 
-    lg.setLineWidth(1)
-    lg.setLineWidth(1.5 * (blkH / 32))
     self:drwTrgtLn(blkW, blkH, self.val, self.max, c.yellow, c.green)
     lg.setLineWidth(1)
 
@@ -726,7 +777,7 @@ function ply:drawBrd(blkW, blkH)
             dbg.clr ..
             "/" ..
             dbg.bag ..
-            "\n" .. self.time .. " " .. tools.formatTime(self.time, false), 0,
+            "\n" .. self.time .. "\n" .. tools.formatTime(self.time, false), 0,
             blkH * bhg)
     end
     -- end of playfield area

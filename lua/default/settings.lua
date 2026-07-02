@@ -7,7 +7,7 @@ local settings = {
     ghostopacity = 0.5,
     ghostcolors = true,
     ghosttype = 4,      -- 0: none, 1: bordered, 2: solid, 3: outline, 4: block image theme
-    locktype = 1,       -- 0: none, 1: solid, 2: triangular, 3: "reveal" effect
+    locktype = 3,       -- 0: none, 1: solid, 2: triangular, 3: "swipe" effect
     lineeffecttype = 1, -- 0: none, 1: "spread" effect, 2: flash w. scale
     lefctldly = false,  -- if line effect should use line delay timer
     hdropeffect = true,
@@ -47,12 +47,13 @@ local settings = {
     ldly = 500 / 1000,
     endly = 250 / 1000,
     lndly = 250 / 1000,
-    ndisp = 125, -- next display count
+    ndisp = 14, -- next display count
     movereset = 15,
     useirs = false,
     useihs = false,
     hmult = true,
-    invis = false,
+    --TODO: Implement textures in fading blocks
+    invis = 0, -- 0: none, 1: pure invis, 2: outline only, 3: fading blocks
 
     isDebug = false,
     framestep = 60

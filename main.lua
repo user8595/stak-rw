@@ -14,9 +14,9 @@ local debug      = require("lua.debug")
 local game       = require("lua.default.game")
 local loop       = require("lua.game.scene.loop")
 local scenes     = require("lua.game.scene.scenes")
-local func       = require("lua.default.vals")
+local vals       = require("lua.default.vals")
 
-local ply        = func.newply(settings.invis)
+local ply        = vals.newply(settings.invis)
 
 function love.load()
     if arg[2] == "debug" then
@@ -75,7 +75,7 @@ function love.keypressed(k)
         end
         -- is this safe for the gc
         if k == "`" then
-            ply = func.newply(settings.invis)
+            ply = vals.newply(settings.invis)
             ply:initPiece()
             game.pcount = 0
             game.ptimer = 0

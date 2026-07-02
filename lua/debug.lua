@@ -13,7 +13,7 @@ function debug.gameinfo(ply)
 
     lg.setColor(1, 1, 1, 1)
     if arg[2] == "debug" then
-        ltxt = string.format("%g FPS / %gs dt\n%gx%g", lt.getFPS(), lt.getDelta(), lg.getWidth(), lg.getHeight())
+        ltxt = string.format("%g FPS / %gs dt\n%gx%g\navg: %gs\nseed: %s", lt.getFPS(), lt.getDelta(), lg.getWidth(), lg.getHeight(), lt.getAverageDelta(), love.math.getRandomSeed())
         lg.printf(rtxt, fonts.othr, 0, 10, lg.getWidth() - 10, "right")
     else
         ltxt = string.format("%g FPS\n%gx%g", lt.getFPS(), lg.getWidth(), lg.getHeight())

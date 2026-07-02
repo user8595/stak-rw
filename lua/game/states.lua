@@ -70,6 +70,13 @@ function states.lowestShift(blk, mtrx, x, y, d)
     for _ = 1, #mtrx[#mtrx] do
         if states.bMove(blk, mtrx, tx + d, ty) then
             tx = tx + d
+            for _ = 1, #mtrx do
+                if states.bMove(blk, mtrx, tx, ty + 1) then
+                    ty = ty + 1
+                else
+                    break
+                end
+            end
         else
             break
         end
