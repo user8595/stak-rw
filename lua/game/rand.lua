@@ -6,7 +6,7 @@ local bagdef = { 1, 2, 3, 4, 5, 6, 7 }
 
 function rand.modern(t, init)
     if init then
-        for _ = 1, (t.ndisp > 7) and math.ceil(t.ndisp / 7) or 1 do
+        for _ = 1, (t.ndisp > #tables.blk[t.rotsys]) and math.ceil(t.ndisp / #tables.blk[t.rotsys]) or 1 do
             local sh = states.shuffle(bagdef)
             t.next = tools.concatTab(t.next, sh)
         end
@@ -38,7 +38,8 @@ end
 
 function rand.rand(t, init)
     if init then
-        for _ = 1, t.ndisp do
+        local n = (t.ndisp > 0) and t.ndisp or 1
+        for _ = 1, math.ceil(n / #tables.blk[t.rotsys]) * #tables.blk[t.rotsys] do
             t.next[#t.next + 1] = love.math.random(1, #tables.blk[t.rotsys])
         end
     else

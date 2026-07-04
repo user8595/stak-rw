@@ -14,9 +14,9 @@ local debug      = require("lua.debug")
 local game       = require("lua.default.game")
 local loop       = require("lua.game.scene.loop")
 local scenes     = require("lua.game.scene.scenes")
-local vals       = require("lua.default.vals")
+local vals       = require("lua.default.defvals")
 
-local ply        = vals.newply(settings.invis)
+local ply        = vals.newply(settings.usehold, settings.useflip, settings.invis, settings.fadeduration)
 
 function love.load()
     if arg[2] == "debug" then
@@ -28,6 +28,7 @@ function love.load()
 
     lg.setDefaultFilter("nearest", "nearest")
     ply:initPiece()
+
     love.window.setVSync(1)
     -- for y = 1, #ply.brd do
     --     for x = 1, #ply.brd[y] do
@@ -75,7 +76,7 @@ function love.keypressed(k)
         end
         -- is this safe for the gc
         if k == "`" then
-            ply = vals.newply(settings.invis)
+            ply = vals.newply(settings.usehold, settings.useflip, settings.invis, settings.fadeduration)
             ply:initPiece()
             game.pcount = 0
             game.ptimer = 0
@@ -89,6 +90,15 @@ end
 
 function love.mousereleased(x, y, b, istouch)
 
+end
+
+function love.focus(f)
+    if not f then
+        if not game.isPaused then
+            game.pcount = game.pcount + 1
+        end
+        game.isPaused = true
+    end
 end
 
 function love.resize(w, h)

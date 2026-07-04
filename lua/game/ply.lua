@@ -35,9 +35,10 @@ local lg, lk   = love.graphics, love.keyboard
 ---@param bagtype string -- randomizer type
 ---@param mReset number -- move reset limit
 ---@param useghost boolean -- show piece placement preview
+---@param target number -- lines target
 ---@return table
 function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly, endly, lndly, ndisp, rotsys, bagtype,
-                 mReset, useghost)
+                 mReset, useghost, target)
     local p = {
         -- piece positions
         x = 0,
@@ -83,6 +84,8 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         isihs = false,
         -- options
         useghost = useghost,
+        usehold = true,
+        useflip = true,
         gravinc = true,
         invis = false,
         mode = 1, -- 1: normal, 2: vs
@@ -90,7 +93,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         isfail = false,
         -- for per-level handling
         handleidx = 1,
-        grav = 1 / 60,  -- 0 - 20+
+        grav = 0 / 60,  -- 0 - 20+
         spinReward = 0, -- 0: none, 1: mini, 2: normal
         alreadyHold = false,
         alreadyRot = false,
@@ -120,7 +123,8 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         mlv = 0,
         -- side bar meter values
         val = 0,
-        max = 100,
+        max = target,
+        fadedur = 3,
         gQueue = {},  -- garbage queue
         clrYPos = {}, -- for line effect & particles, lndly
         sGCheck = {}, -- bottom rows fill check for sg.
@@ -220,7 +224,7 @@ function ply:initPiece()
             rand[self.bagtype](self, false)
         end
     end
-    self.cblks = tables.blk[self.rotsys][self.cblk]
+    self:setblk(self.cblk)
 end
 
 function ply:setblk(id)
@@ -339,7 +343,12 @@ end
 function ply:move(d)
     self.dastimer = 0
     if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) then
+        local _, _, _, _, movereset = rotsys[self.rotsys](self.cblks, self.brd, self.x, self.y, false, self.brot, self.d,
+            self.cblk)
         self.x = self.x + d
+        if movereset then
+            self.ldlytimer = 0
+        end
     end
 end
 
@@ -359,10 +368,14 @@ function ply:rot(d)
     end
     self.d = (d >= 1) and 2 or 1
 
-    local isrot, x, y, kick = rotsys[self.rotsys](self.cblks, self.brd, self.x, self.y, (d >= 2) and true or false, tr,
+    local isrot, x, y, kick, movereset = rotsys[self.rotsys](self.cblks, self.brd, self.x, self.y,
+        (d >= 2) and true or false, tr,
         self.d, self.cblk)
     if isrot then
         self.x, self.y, self.brot, self.lastkick = x, y, tr, kick
+        if movereset then
+            self.ldlytimer = 0
+        end
     end
 end
 
@@ -381,12 +394,24 @@ function ply:shiftBlk(d, lowy, dt)
                 if d == 1 then
                     if lowestX - self.x >= sUpd then
                         self.x = self.x + sUpd
+                        local _, _, _, _, movereset = rotsys[self.rotsys](self.cblks, self.brd, self.x, self.y, false,
+                            self.brot, self.d,
+                            self.cblk)
+                        if movereset then
+                            self.ldlytimer = 0
+                        end
                     else
                         self.x = lowestX
                     end
                 elseif d == -1 then
                     if self.x - lowestX >= sUpd then
                         self.x = self.x - sUpd
+                        local _, _, _, _, movereset = rotsys[self.rotsys](self.cblks, self.brd, self.x, self.y, false,
+                            self.brot, self.d,
+                            self.cblk)
+                        if movereset then
+                            self.ldlytimer = 0
+                        end
                     else
                         self.x = lowestX
                     end
@@ -402,18 +427,17 @@ function ply:shiftBlk(d, lowy, dt)
                     end
                 end
             else
-                self.x, self.y = lowestX, (self.grav > h or lowy) and lXy or self.y
+                self.x, self.y = lowestX, (self.grav > h or lowy and self.sdf == 0) and lXy or self.y
             end
         end
     end
 end
 
 function ply:drop(dt)
-    --TODO: Make block table a single value on player object?
     if self.cblks and not self.isfail then
         local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
         if self.sdf > 0 then
-            local gUpd = states.frameStep(settings.framestep, self.sdf)
+            local gUpd = dt * states.frameStep(settings.framestep, self.sdf)
             if lowestY - self.y >= gUpd then
                 self.y = self.y + gUpd
             else
@@ -425,16 +449,17 @@ function ply:drop(dt)
     end
 end
 
-function ply:lock()
+function ply:lock(noprogress)
     for y = 1, #self.cblks[self.brot] do
         for x = 1, #self.cblks[self.brot][y] do
             local blk = self.cblks[self.brot][y][x]
             local c = gCol[settings.colorscheme]
             if blk ~= 0 then
-                effect.newlock(self.lockEfct, blk, x + self.x, y + self.y, settings.blkW, settings.blkH, 0, .7, 3.25,
+                effect.newlock(self.lockEfct, blk, x + self.x, y + self.y, settings.blkW, settings.blkH, 0, .65, 2.75,
                     c.white)
                 if self.invis == 3 then
-                    effect.newlock(self.fadeBlks, blk, x + self.x, y + self.y, settings.blkW, settings.blkH, 2, 1, 3,
+                    effect.newlock(self.fadeBlks, blk, x + self.x, y + self.y, settings.blkW, settings.blkH,
+                        self.fadedur - 1, 1, 3,
                         c[tables.col[self.rotsys][blk]])
                 end
             end
@@ -451,14 +476,18 @@ function ply:lock()
         rand[self.bagtype](self, false)
     end
     self:setblk(self.cblk)
-    self:setTarget(self.lines, settings.target)
+    -- hardcoded
+    if not noprogress then
+        self.val = self.lines
+    end
+    self.dastimer = 0
+    self.ldlytimer = 0
+    self.isfail = self:getFail()
 end
 
 function ply:hDrop()
     self.y = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
     self:lock()
-    self.dastimer = 0
-    self.isfail = self:getFail()
 end
 
 function ply:holdfunc()
@@ -499,15 +528,15 @@ function ply:key(k)
         if k == settings.keys.ccw then
             self:rot(-1)
         end
-        if k == settings.keys.flip then
+        if k == settings.keys.flip and self.useflip then
             self:rot(2)
         end
         if k == settings.keys.hdrop then
             self:hDrop()
         end
-    end
-    if k == settings.keys.hold then
-        self:holdfunc()
+        if k == settings.keys.hold and self.usehold then
+            self:holdfunc()
+        end
     end
 
     if arg[2] == "debug" then
@@ -542,7 +571,7 @@ function ply:key(k)
     end
 end
 
----uodates player object
+---updates player object
 ---@param dt integer
 function ply:update(dt)
     if not self.isfail then
@@ -552,6 +581,16 @@ function ply:update(dt)
             self.y = self.y + gUpd
         else
             self.y = lowestY
+        end
+
+        if self.y >= lowestY then
+            if self.ldlytimer < self.ldly - dt then
+                self.ldlytimer = self.ldlytimer + dt
+            else
+                self:lock()
+            end
+        else
+            self.ldlytimer = 0
         end
 
         self.time = self.time + dt
@@ -573,6 +612,16 @@ function ply:update(dt)
     effect.updatelock(self.fadeBlks, dt)
     effect.updatelclear(self.lineEfct, dt)
     effect.updatelpart(self.lPartEfct, dt)
+end
+
+function ply:brdStencil(func, blkW, blkH)
+    local bwd, _ = self:getBoardSize()
+    lg.stencil(function()
+        lg.rectangle("fill", 0, 0, blkW * bwd, blkH * #self.brd)
+    end, "replace", 1)
+    lg.setStencilTest("equal", 1)
+    func()
+    lg.setStencilTest()
 end
 
 ---draws side meter
@@ -630,16 +679,16 @@ end
 -- temporary
 local tex = lg.newImage("/assets/img/blocks/bone.png")
 tex:setFilter("nearest", "nearest")
-function ply:drwCurrentPiece(blkW, blkH)
+function ply:drwCurrentPiece(blkW, blkH, a, rotcenter)
+    local c = gCol[settings.colorscheme]
     if self.cblk > 0 and self.cblk <= #tables.blk[self.rotsys] then
         local blocks = self.cblks[self.brot]
         local lowesty = states.lowestCells(blocks, self.brd, self.x, self.y)
-        local c = gCol[settings.colorscheme]
-
+        local a = (a) and a or 1
         local py = (settings.smoothfall) and self.y or math.floor(self.y)
         lg.push()
         lg.translate(blkW * math.floor(self.x), blkH * py)
-        gfx.dpersp(blocks, blkW, blkH, 1, tables.col[self.rotsys], (self.isfail) and "gray" or nil)
+        gfx.dpersp(blocks, blkW, blkH, a, tables.col[self.rotsys], (self.isfail) and "gray" or nil)
         lg.pop()
         for y = 1, #blocks do
             for x = 1, #blocks[y] do
@@ -651,36 +700,41 @@ function ply:drwCurrentPiece(blkW, blkH)
                             lerp.linear(settings.ghostopacity, settings.ghostopacity / 1.2, game.gfade),
                             (settings.ghostcolors) and col or gCol[settings.colorscheme].white, tex)
                     end
-                    gfx.dblocks(blk, math.floor(self.x) + x, py + y, blkW, blkH,
-                        (self.endly - self.endlytimer) / self.endly, col,
-                        tex)
+                    gfx.dblocks(blk, math.floor(self.x) + x, py + y, blkW, blkH, a, col, tex)
                 end
             end
         end
     end
-end
 
-function ply:drwBoardOutline(blkW, blkH, persp)
-    local bwd, _ = self:getBoardSize()
-    local balp = (game.isPaused) and 0 or 1
-    local c = gCol[settings.colorscheme]
-    local co = (not self.isfail) and c.white or c.light_gray
-    if settings.outlineEfct then
-        lg.stencil(function()
-            lg.rectangle("fill", 0, 0, blkW * bwd, blkH * #self.brd)
-        end, "replace", 1)
-        lg.setStencilTest("equal", 1)
-        gfx.doutline(persp, self.brd, blkW, blkH, co, balp)
-        lg.setStencilTest()
+    if rotcenter then
+        local rx, ry = 0, 0
+        if next(tables.rcenter[self.rotsys]) ~= nil then
+            rx, ry = (tables.rcenter[self.rotsys][self.cblk]) and tables.rcenter[self.rotsys][self.cblk][1] or 0,
+                (tables.rcenter[self.rotsys][self.cblk]) and tables.rcenter[self.rotsys][self.cblk][2] or 0
+        end
+        local rw, rh = blkW / 4, blkH / 4
+        lg.setColor(c.white[1], c.white[2], c.white[3],
+            (not self.isfail) and lerp.linear(.65, .55, game.gfade) or 0.3)
+        self:brdStencil(function()
+            lg.rectangle("fill", (blkW * (self.x + rx)) - rw / 2, (blkH * (self.y + ry)) - rh / 2, rw, rh)
+        end, blkW, blkH)
     end
 end
 
-function ply:drwBoardBlk(blkW, blkH)
+function ply:drwBoardOutline(blkW, blkH, persp, a)
     local c = gCol[settings.colorscheme]
-    local balp = (game.isPaused) and 0 or 1
+    local co = (not self.isfail) and c.white or c.light_gray
+
+    self:brdStencil(function()
+        gfx.doutline(persp, self.brd, blkW, blkH, co, (a) and a or 1)
+    end, blkW, blkH)
+end
+
+function ply:drwBoardBlk(blkW, blkH, a)
+    local c = gCol[settings.colorscheme]
 
     if settings.perspEfct then
-        gfx.dpersp(self.brd, blkW, blkH, balp, tables.col[self.rotsys], (self.isfail) and "gray" or nil)
+        gfx.dpersp(self.brd, blkW, blkH, a, tables.col[self.rotsys], (self.isfail) and "gray" or nil)
     end
 
     for y = 1, #self.brd do
@@ -688,7 +742,7 @@ function ply:drwBoardBlk(blkW, blkH)
             local blk = self.brd[y][x]
             local col = (not self.isfail) and c[tables.col[self.rotsys][blk]] or c.gray
             if blk ~= 0 then
-                gfx.dblocks(blk, x, y, blkW, blkH, balp, col, tex)
+                gfx.dblocks(blk, x, y, blkW, blkH, (a) and a or 1, col, tex)
             end
         end
     end
@@ -722,20 +776,18 @@ function ply:drawBrd(blkW, blkH)
         end
     end
 
-    if self.invis == 2 or self.invis <= 0 or self.isfail then
-        self:drwBoardOutline(blkW, blkH, settings.perspEfct and self.invis ~= 2)
-    end
-    if self.invis <= 0 or self.isfail then
-        self:drwBoardBlk(blkW, blkH)
-    end
-    effect.drawlock(self.fadeBlks, true)
-    effect.drawlock(self.lockEfct)
-
-    self:drwTrgtLn(blkW, blkH, self.val, self.max, c.yellow, c.green)
-    lg.setLineWidth(1)
-
-    -- next & hold queue
     if not game.isPaused then
+        if settings.outlineEfct and self.invis <= 0 or settings.outlineEfct and self.isfail or self.invis == 2 and not self.isfail then
+            local persp = (settings.perspEfct) and (self.invis ~= 2 or self.isfail) or false
+            self:drwBoardOutline(blkW, blkH, persp)
+        end
+        if self.invis <= 0 or self.isfail then
+            self:drwBoardBlk(blkW, blkH)
+        end
+        effect.drawlock(self.fadeBlks, true)
+        effect.drawlock(self.lockEfct)
+
+        -- next & hold queue
         -- local sc = 1.075
         local sc = 1.12
         local hn = (self.hmult) and blkH or 0
@@ -748,8 +800,11 @@ function ply:drawBrd(blkW, blkH)
         self:drawQueue(self.hold, blkW / sc, blkH / sc, 1, true)
         lg.pop()
 
-        self:drwCurrentPiece(blkW, blkH)
+        self:drwCurrentPiece(blkW, blkH, (self.ldly - self.ldlytimer) / self.ldly, settings.rotcenter)
     end
+
+    self:drwTrgtLn(blkW, blkH, self.val, self.max, c.yellow, c.green)
+    lg.setLineWidth(1)
 
     if self.mode == 1 then
         self:drwMtr(gCol[settings.colorscheme].orange, c.white, blkW * bwd, settings.blkW, settings.blkH, nil, self
@@ -777,7 +832,8 @@ function ply:drawBrd(blkW, blkH)
             dbg.clr ..
             "/" ..
             dbg.bag ..
-            "\n" .. self.time .. "\n" .. tools.formatTime(self.time, false), 0,
+            "\n" .. self.time .. "\n" .. tools.formatTime(self.time, false) .. "\n" .. self.ldlytimer .. "/" .. self
+            .ldly, 0,
             blkH * bhg)
     end
     -- end of playfield area

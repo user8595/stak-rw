@@ -15,8 +15,8 @@ local settings = {
     outlineEfct = true, -- show outline borders effect
     smoothfall = true,
     --TODO: Implement rotation centers
-    showrotcenter = false,
-    target = 80,
+    rotcenter = true,
+    target = 200,
     scale = 1,
 
     -- keybinds
@@ -48,12 +48,15 @@ local settings = {
     endly = 250 / 1000,
     lndly = 250 / 1000,
     ndisp = 14, -- next display count
+    usehold = true,
+    useflip = true,
     movereset = 15,
     useirs = false,
     useihs = false,
     hmult = true,
     --TODO: Implement textures in fading blocks
     invis = 0, -- 0: none, 1: pure invis, 2: outline only, 3: fading blocks
+    fadeduration = 5,
 
     isDebug = false,
     framestep = 60

@@ -1,7 +1,7 @@
 -- game loop checks
 local states = {}
 
---- returns framestep-like value with dt
+--- returns framestep-like value with multipling dt
 ---@param fps number
 ---@param mult number
 ---@return number
