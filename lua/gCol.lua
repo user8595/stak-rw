@@ -1,7 +1,7 @@
 local hexrgb = require "lua.tools".hexrgb
 return {
     catppuccin_mocha = {
-        bg = hexrgb("#1e1e2e"),
+        bg =  hexrgb("#1e1e2e"),
         board = hexrgb("#181825"),
         white = hexrgb("#cdd6f4"),
         red = hexrgb("#f38ba8"),

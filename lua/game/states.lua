@@ -52,24 +52,24 @@ function states.bMove(blk, mtrx, x, y)
 end
 
 ---returns the lowest y position for the current block
----@param blk table
+---@param blk table -- 1 block type only (1 rotation state)
 ---@param mtrx table
 ---@param x integer
 ---@param y integer
 ---@return number
 function states.lowestCells(blk, mtrx, x, y)
     local ty = y
-    while states.bMove(blk, mtrx, x, ty + 1) and ty <= #mtrx do
+    while states.bMove(blk, mtrx, x, ty + 1) do
         ty = ty + 1
     end
     return math.floor(ty)
 end
 
-function states.lowestShift(blk, mtrx, x, y, d)
-    local tx, ty = math.floor(x), y
-    for _ = 1, #mtrx[#mtrx] do
-        if states.bMove(blk, mtrx, tx + d, ty) then
-            tx = tx + d
+function states.lowestShift(blk, mtrx, x, y, d, lowy)
+    local tx, ty = math.floor(x), math.floor(y)
+    while states.bMove(blk, mtrx, tx + d, ty) do
+        tx = tx + d
+        if lowy then
             for _ = 1, #mtrx do
                 if states.bMove(blk, mtrx, tx, ty + 1) then
                     ty = ty + 1
@@ -77,8 +77,6 @@ function states.lowestShift(blk, mtrx, x, y, d)
                     break
                 end
             end
-        else
-            break
         end
     end
     return tx, ty

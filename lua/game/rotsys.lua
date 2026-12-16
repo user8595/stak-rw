@@ -1,32 +1,42 @@
--- wall kicks
+-- rotation system/wall kicks
 local rotsys = {}
 local states = require "lua.game.states"
 local tables = require "lua.game.tables"
 
--- return struct: isrot, x, y, offset, movereset
-function rotsys.ars(blk, mtrx, x, y, _, r, _, cblk)
+-- return struct: isrot, x, y, offset, movereset, sonicdrop
+---@return boolean, integer, integer, integer, boolean, boolean
+function rotsys.ars(ply, blk, mtrx, x, y, _, r, _, cblk, plyfunc)
+    if plyfunc then
+
+    end
     --TODO: Implement I kicks
     if cblk ~= 1 or cblk ~= 4 then
         if not states.bMove(blk[r], mtrx, x, y) then
             if states.bMove(blk[r], mtrx, x + 1, y) then
-                return true, x + 1, y, 1, false
+                return true, x + 1, y, 1, false, true
             end
             if states.bMove(blk[r], mtrx, x - 1, y) then
-                return true, x - 1, y, 1, false
+                return true, x - 1, y, 1, false, true
             end
         end
     end
     if not states.bMove(blk[r], mtrx, x, y) then
-        return false, x, y, 0, false
+        return false, x, y, 0, false, true
     end
-    return true, x, y, 1, false
+    return true, x, y, 1, false, true
 end
 
 -- might be useful then
--- return struct: isrot, x, y, offset, movereset
-function rotsys.srs(blk, mtrx, x, y, flip, r, d, cblk)
+-- return struct: isrot, x, y, offset, movereset, sonicdrop, mreset, rreset
+---@return boolean, integer, integer, integer, boolean, boolean, integer | nil, integer | nil
+function rotsys.srs(ply, blk, mtrx, x, y, flip, r, d, cblk, plyfunc)
     local tb = tables.kick.srs
+    local mr, rr = 15, 15
     local kick = (cblk ~= 4) and (cblk ~= 1) and tb[1][d][r] or tb[2][d][r] or tb[4][r]
+    -- for modifying player states
+    if plyfunc then
+        -- functionality here
+    end
     if flip and not cblk ~= 4 then
         kick = tb[3][r]
     end
@@ -34,19 +44,23 @@ function rotsys.srs(blk, mtrx, x, y, flip, r, d, cblk)
         if kick[i][1] and kick[i][2] then
             local tx, ty = kick[i][1], kick[i][2]
             if states.bMove(blk[r], mtrx, x + tx, y - ty) then
-                return true, x + tx, y - ty, i, true
+                return true, x + tx, y - ty, i, true, false, mr, rr
             end
         end
     end
-    return false, x, y, 0, true
+    return false, x, y, 0, true, false, mr, rr
 end
 
--- return struct: isrot, x, y, offset, movereset
-function rotsys.nrs(blk, mtrx, x, y, _, r, _, cblk)
-    if states.bMove(blk[r], mtrx, x, y) then
-        return true, x, y, 1, false
+-- return struct: isrot, x, y, offset, movereset, sonicdrop
+---@return boolean, integer, integer, integer, boolean, boolean
+function rotsys.nrs(ply, blk, mtrx, x, y, _, r, _, cblk, plyedit)
+    if plyedit then
+
     end
-    return false, x, y, 0, false
+    if states.bMove(blk[r], mtrx, x, y) then
+        return true, x, y, 1, false, false
+    end
+    return false, x, y, 0, false, false
 end
 
 return rotsys

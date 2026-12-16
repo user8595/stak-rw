@@ -11,7 +11,7 @@ function ui.updbtn(tab, dt)
 end
 
 function ui.clickbtn(tab)
-    
+
 end
 
 function ui.drwbtn(tab)
@@ -28,7 +28,7 @@ function ui.upddrop(tab, dt)
 end
 
 function ui.clickdrop(tab)
-    
+
 end
 
 function ui.drwdrop(tab)

@@ -35,7 +35,6 @@ end
 
 function gfx.doutline(persp, mtrx, w, h, col, a)
     local oWd = 3 * (h / 32)
-    --TODO: Improve outline handling in perspective mode
     local p = (persp) and h / 8 or 0
     lg.setColor(col[1], col[2], col[3], a)
     for y = 1, #mtrx do
@@ -143,6 +142,29 @@ function gfx.dghost(blk, x, y, w, h, a, col, tex, quad)
         gfx.dblocks(blk, x, y, w, h, a, col, (settings.ghosttype == 4) and (tex) and tex or nil,
             (quad) and quad or nil)
     end
+end
+
+---draws centered text when scaled with sx/sy
+---@param str string
+---@param font love.Font
+---@param x integer
+---@param y integer
+---@param limit integer
+---@param align love.AlignMode
+---@param r integer | nil
+---@param sx integer | nil
+---@param sy integer | nil
+---@param kx integer | nil
+---@param ky integer | nil
+function gfx.ctrTxtf(str, font, x, y, limit, align, r, sx, sy, kx, ky)
+    lg.push()
+    local wrap, len = font:getWrap(str, limit)
+    lg.translate(wrap / 2, (font:getHeight() * #len) / 2)
+    lg.translate(x, y)
+    lg.scale((sx) and sx or 1, (sy) and sy or 1)
+    lg.translate(-limit / 2, (-font:getHeight() * #len) / 2)
+    lg.printf(str, font, 0, 0, limit, align, (r) and r or 0)
+    lg.pop()
 end
 
 return gfx

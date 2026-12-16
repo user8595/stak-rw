@@ -7,7 +7,7 @@ local lg       = love.graphics
 
 ---creates new lock effect to table
 ---@param tab table
----@param blk string
+---@param blk string | integer | 0
 ---@param x integer -- depandant on object width
 ---@param y integer -- depandant on object height
 ---@param w integer
@@ -57,12 +57,20 @@ function effect.updatelock(tab, dt)
     end
 end
 
-function effect.removelockefct(tab, y, shift)
+function effect.removelockefct(tab, y, x, shift)
     for i = #tab, 1, -1 do
         local lock = tab[i]
         if not shift then
-            if lock.y == y then
-                table.remove(tab, i)
+            if x then
+                local xpos = x
+                if lock.x == xpos and lock.y == y then
+                    print(lock.x .. lock.y)
+                    table.remove(tab, i)
+                end
+            else
+                if lock.y == y then
+                    table.remove(tab, i)
+                end
             end
         else
             if lock.y <= y then
@@ -72,14 +80,13 @@ function effect.removelockefct(tab, y, shift)
     end
 end
 
-function effect.drawlock(tab, nosettings)
+function effect.drawlock(tab, nosettings, tex, bright)
     for i = 1, #tab do
         local lock = tab[i]
-        local c = gCol[settings.colorscheme]
-        local col = (type(lock.col) == "table") and lock.col or { 1, 1, 1 }
-        --TODO: Implement textures
+        local b = (bright) and bright or 0
+        local col = (type(lock.col) == "table") and { lock.col[1] + b, lock.col[2] + b, lock.col[3] + b } or { 1, 1, 1 }
         local function blk(clr, a)
-            gfx.dblocks(lock.blk, lock.x, lock.y, lock.w, lock.h, a, (clr) and clr or { 1, 1, 1 })
+            gfx.dblocks(lock.blk, lock.x, lock.y, lock.w, lock.h, a, (clr) and clr or { 1, 1, 1 }, (tex) and tex)
         end
         if not nosettings then
             if settings.locktype == 1 then
@@ -101,7 +108,8 @@ function effect.drawlock(tab, nosettings)
                 -- thats an accident
                 lg.setColor(col[1], col[2], col[3], lock.a)
                 lg.rectangle("fill", lock.w * (lock.x), lock.h * (lock.y - 1), (-lock.w * (lock.a / lock.amax)), lock.h)
-                lg.rectangle("fill", lock.w * (lock.x - 1), lock.h * (lock.y - 1), (lock.w * (lock.a / lock.amax)) / 2, lock.h)
+                lg.rectangle("fill", lock.w * (lock.x - 1), lock.h * (lock.y - 1), (lock.w * (lock.a / lock.amax)) / 2,
+                    lock.h)
             end
         else
             blk(col, lock.a)
@@ -113,16 +121,18 @@ end
 ---@param tab any
 ---@param y any
 function effect.newlclear(tab, y)
-
+    table.insert(tab, {
+        y = y,
+    })
 end
 
-function effect.updatelclear(tab, dt)
+function effect.updatelclear(tab, lndly, dt)
     for i = #tab, 1, -1 do
         local lclr = tab[i]
     end
 end
 
-function effect.drawlclear(tab)
+function effect.drawlclear(tab, lndly)
     for i = #tab, 1, -1 do
         local lclr = tab[i]
     end

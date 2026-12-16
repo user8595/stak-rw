@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/sumneko/vscode-lua/master/setting/schema.json",
   "runtime.version": "LuaJIT",
   "diagnostics.globals": [
     "love",
@@ -9,6 +10,7 @@
     "defaults",
     "lldebugger"
   ],
+  "format.enable": true,
   "workspace.library": [
     "${3rd}/love2d/library"
   ],

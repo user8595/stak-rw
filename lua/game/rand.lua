@@ -1,49 +1,62 @@
 local rand = {}
+
 local states = require "lua.game.states"
 local tools = require "lua.tools"
 local tables = require "lua.game.tables"
 local bagdef = { 1, 2, 3, 4, 5, 6, 7 }
 
-function rand.modern(t, init)
+--- 7 bag randomizer
+---@param init boolean
+---@param ndisp integer
+---@param next table
+---@param rotsys string
+---@return table
+function rand.modern(init, ndisp, next, rotsys)
     if init then
-        for _ = 1, (t.ndisp > #tables.blk[t.rotsys]) and math.ceil(t.ndisp / #tables.blk[t.rotsys]) or 1 do
+        local init_n = next
+        for _ = 1, (ndisp > #tables.blk[rotsys]) and math.ceil(ndisp / #tables.blk[rotsys]) or 1 do
             local sh = states.shuffle(bagdef)
-            t.next = tools.concatTab(t.next, sh)
+            tools.concatTab(init_n, sh)
         end
+        return init_n
     else
-        if #t.next < ((t.ndisp > 0) and t.ndisp or 1) then
-            local sh = states.shuffle(bagdef)
-            t.next = tools.concatTab(t.next, sh)
+        local sh = states.shuffle(bagdef)
+        return sh
+    end
+end
+
+function rand.master(init, ndisp, next, rotsys)
+    if init then
+    else
+    end
+end
+
+function rand.master35(init, ndisp, next, rotsys)
+    if init then
+    else
+    end
+end
+
+function rand.classic(init, ndisp, next, rotsys)
+    if init then
+    else
+    end
+end
+
+function rand.rand(init, ndisp, next, rotsys)
+    if init then
+        local init_n = next
+        local n = (ndisp > 0) and ndisp or 1
+        for _ = 1, math.ceil(n / #tables.blk[rotsys]) * #tables.blk[rotsys] do
+            init_n[#init_n + 1] = love.math.random(1, #tables.blk[rotsys])
         end
-    end
-end
-
-function rand.master(t, init)
-    if init then
+        return init_n
     else
-    end
-end
-
-function rand.master35(t, init)
-    if init then
-    else
-    end
-end
-
-function rand.classic(t, init)
-    if init then
-    else
-    end
-end
-
-function rand.rand(t, init)
-    if init then
-        local n = (t.ndisp > 0) and t.ndisp or 1
-        for _ = 1, math.ceil(n / #tables.blk[t.rotsys]) * #tables.blk[t.rotsys] do
-            t.next[#t.next + 1] = love.math.random(1, #tables.blk[t.rotsys])
+        local init_n = next
+        for _ = 1, #tables.blk[rotsys] do
+            init_n[#init_n + 1] = love.math.random(1, #tables.blk[rotsys])
         end
-    else
-        t.next[#t.next + 1] = love.math.random(1, #tables.blk[t.rotsys])
+        return init_n
     end
 end
 

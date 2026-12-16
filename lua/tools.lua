@@ -1,6 +1,8 @@
-local lerp = require "lua.lerp"
-local lg = love.graphics
-local tools = {}
+local lerp   = require "lua.lerp"
+local lg     = love.graphics
+local lfs    = love.filesystem
+
+local tools  = {}
 local string = string
 
 ---substring/truncation with fallback string
@@ -98,15 +100,26 @@ function tools.invPulse(val, inv, max, spd, dt)
     return val, inv
 end
 
+---@return any
+function tools.loadfile(file)
+    local ok, chunk, err = pcall(lfs.load, file)
+    if not ok then return "Failed to load code: " .. ok end
+    if not chunk then return "Failed to load file: " .. err end
+
+    local ok, val = pcall(chunk)
+    if not ok then return "Failed to call chunk:" .. tostring(val) end
+    return val
+end
+
 ---returns a formatted time string
 ---@param val integer
 ---@return string
 function tools.formatTime(val, usehour)
     local s, ms = math.modf(val)
     return (usehour) and
-    string.format("%02d:%02d:%02d.%s", s / 3600, (s / 60) % 60, s % 60, string.sub(string.format("%.2f", ms), 3, -1)) or
-    --TODO: Hide hours number when minutes < 60
-    string.format("%02d:%02d.%s", s / 60, s % 60, string.sub(string.format("%.2f", ms), 3, -1))
+        string.format("%02d:%02d:%02d.%s", s / 3600, (s / 60) % 60, s % 60, string.sub(string.format("%.2f", ms), 3, -1)) or
+        --TODO: Hide hours number when minutes < 60
+        string.format("%02d:%02d.%s", s / 60, s % 60, string.sub(string.format("%.2f", ms), 3, -1))
 end
 
 ---aabb bounding box collision detection

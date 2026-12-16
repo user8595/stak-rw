@@ -1,3 +1,0 @@
-local pixel = {}
-
-return pixel
