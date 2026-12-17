@@ -248,10 +248,10 @@ end
 function ply:initPos(norotreset)
     local tempY = self.initY
     self.x = self.initX
-    if not states.bMove(self.cblks[self.brot], self.brd, self.initX, tempY) then
+    if not states.bMove(self.cblks[1], self.brd, self.initX, tempY) then
         for _ = 1, self.yrec, 1 do
             if not self.hmult then break end
-            if not states.bMove(self.cblks[self.brot], self.brd, self.initX, tempY) then
+            if not states.bMove(self.cblks[1], self.brd, self.initX, tempY) then
                 tempY = tempY - 1
             else
                 break
@@ -506,30 +506,30 @@ function ply:bAdd(blk, mtrx, x, y)
     end
 end
 
+function ply:movefunc(d)
+    local lastX, lastY = self.x, self.y
+    self.x = self.x + d
+    if self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) or
+        self.y >= states.lowestCells(self.cblks[self.brot], self.brd, lastX, lastY) then
+        if self.resetmode == 2 then
+            self.rr = (self.rr > 0) and self.rr - 1 or self.rr
+        else
+            self.mr = (self.mr > 0) and self.mr - 1 or self.mr
+        end
+    end
+    local reset = (self.resetmode == 2) and self.rr or self.mr
+    if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+        self:lock()
+    end
+end
+
 function ply:move(d)
-    local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
     self.dastimer = 0
-    if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) and ((self.resetmode == 2) and self.rr or self.mr) > 0 then
+    if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) then
         local _, _, _, _, movereset = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false, self.brot,
             self.d,
             self.cblk)
-        -- if for wharever reason youre playing at 0F DAS
-        self.x = self.x + d
-
-        if self.y >= lowestY then
-            if self.resetmode == 2 then
-                self.rr = (self.rr > 0) and self.rr - 1 or self.rr
-                if self.rr <= 0 then
-                    self:lock()
-                end
-            else
-                self.mr = (self.mr > 0) and self.mr - 1 or self.mr
-                if self.mr <= 0 then
-                    self:lock()
-                end
-            end
-        end
-
+        self:movefunc(d)
         if movereset then
             self.ldlytimer = 0
         end
@@ -537,7 +537,6 @@ function ply:move(d)
 end
 
 function ply:rot(d)
-    local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
     local tr = (self.brot + d <= 0) and #self.cblks or (self.brot + d > #self.cblks) and 1 or self.brot + d
 
     if d == 2 then
@@ -557,14 +556,22 @@ function ply:rot(d)
         (d >= 2) and true or false, tr,
         self.d, self.cblk)
     if isrot and (self.resetmode == 1 and self.mr or self.rr) > 0 then
+        local lastX, lastY, lastR = self.x, self.y, self.brot
         self.x, self.y, self.brot, self.lastkick = x, y, tr, kick
         self.prevspin = self:getSpin()
-        if self.y >= lowestY then
+        -- rotation reset
+        if self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) or
+            self.y >= states.lowestCells(self.cblks[lastR], self.brd, lastX, lastY) then
             if self.resetmode == 1 then
                 self.mr = (self.mr > 0) and self.mr - 1 or self.mr
             else
                 self.rr = (self.rr > 0) and self.rr - 1 or self.rr
             end
+        end
+        -- move reset locking
+        local reset = (self.resetmode == 2) and self.rr or self.mr
+        if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+            self:lock()
         end
         if movereset then
             self.ldlytimer = 0
@@ -586,33 +593,16 @@ function ply:shiftBlk(d, lowy, dt)
                 self.arrtimer = self.arrtimer + dt
             else
                 if not self.isendly and not self.islndly and not self.isdcd then
-                    local lowestX, lowXy = states.lowestShift(self.cblks[self.brot], self.brd, self.x, self.y, d,
+                    local lowX, lowXy, shft = states.lowestShift(self.cblks[self.brot], self.brd, self.x, self.y, d,
                         (self.grav >= h) and true or lowy)
                     if self.arr ~= 0 then
-                        -- very hacky solution for precise ARR
-                        -- local shft = (self.arr > 1) and 1 or (1 - self.arr) + 1
-                        -- local frames = (self.arr > 1) and settings.framestep / self.arr or
-                        --     settings.framestep * (2 - self.arr)
-                        -- local sUpd = dt * states.frameStep(frames, shft)
-                        -- local sUpd = dt * states.frameStep(settings.framestep, 1 / ((self.arr > 1) and self.arr or 1))
-                        if d == 1 then
-                            if states.bMove(self.cblks[self.brot], self.brd, self.x + 1, self.y) then
-                                -- if lowestX - self.x >= sUpd then
-                                self.x = self.x + 1
-                                if movereset then
-                                    self.ldlytimer = 0
-                                end
-                            end
-                        elseif d == -1 then
-                            if states.bMove(self.cblks[self.brot], self.brd, self.x - 1, self.y) then
-                                -- if self.x - lowestX >= sUpd then
-                                self.x = self.x - 1
-                                if movereset then
-                                    self.ldlytimer = 0
-                                end
+                        if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) then
+                            self:movefunc(d)
+
+                            if movereset then
+                                self.ldlytimer = 0
                             end
                         end
-
                         if self.grav > h or lowy and self.grav > h then
                             for _ = 1, #self.brd do
                                 if states.bMove(self.cblks[self.brot], self.brd, self.x, self.y + 1) then
@@ -623,7 +613,13 @@ function ply:shiftBlk(d, lowy, dt)
                             end
                         end
                     else
-                        self.x, self.y = lowestX, lowXy
+                        self.x, self.y = self.x, lowXy
+                        for _ = 1, shft, 1 do
+                            self:movefunc(d)
+                            if ((self.resetmode == 2) and self.rr or self.mr <= 0) and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+                                break
+                            end
+                        end
                     end
                 end
                 self.arrtimer = 0
@@ -647,6 +643,10 @@ function ply:drop(dt)
                     if not self.sdlock then
                         self:lock()
                     end
+                end
+                local reset = (self.resetmode == 2) and self.rr or self.mr
+                if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+                    self:lock()
                 end
                 self.sdlock = true
             end
@@ -745,6 +745,10 @@ function ply:hDrop()
 end
 
 function ply:holdfunc(norotreset)
+    local _, _, _, _, _, _, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
+        false,
+        self.brot, self.d,
+        self.cblk)
     if not self.alreadyHold then
         if self.hold ~= 0 then
             local ctemp = self.cblk
@@ -764,6 +768,7 @@ function ply:holdfunc(norotreset)
             tools.concatTab(self.next, rand[self.bagtype](false, self.ndisp, self.next, self.rotsys))
         end
         self:initPos(norotreset)
+        self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
         self.ldlytimer = 0
         if self.dcd > 0 then
             self.isdcd = true
@@ -814,8 +819,8 @@ function ply:key(k)
             self:hDrop()
         end
         if k == settings.keys.sdrop then
+            self.keys = self.keys + 1
             if self.forcesonic or rot_sonic then
-                self.keys = self.keys + 1
                 local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
                 if self.y >= lowestY then
                     self:lock()
@@ -1173,7 +1178,7 @@ function ply:drawBrd(blkW, blkH)
             local tempY = self.initY
             for _ = 1, self.yrec, 1 do
                 if not self.hmult then break end
-                if not states.bMove(self.cblks[self.brot], self.brd, self.initX, tempY) then
+                if not states.bMove(tables.blk[self.rotsys][self.next[1]][1], self.brd, self.initX, tempY) then
                     tempY = tempY - 1
                 else
                     break
@@ -1216,11 +1221,11 @@ function ply:drawBrd(blkW, blkH)
 
         for i = 1, (self.rr < 11) and self.rr or 11, 1 do
             lg.setColor(c.white[1] - .65, c.white[2] - .65, c.white[3] - .65, 1)
-            lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 5)
+            lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 4)
         end
         for i = 1, (self.mr < 11) and self.mr or 11, 1 do
             lg.setColor(c.white[1] - .3, c.white[2] - .3, c.white[3] - .3, 1)
-            lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 5)
+            lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 4)
         end
     end
 
@@ -1273,6 +1278,11 @@ function ply:drawBrd(blkW, blkH)
                 self.sts.qd, self.sts.ac) ..
             table.concat(self.clrYPos, ", "), 0,
             (self.hmult) and blkH * bhg or 0)
+        for i = 1, #self.sts.spin, 1 do
+            lg.printf("[" .. table.concat(self.sts.spin[i], ", ") .. "]", -2000 - 8,
+                ((self.hmult) and blkH * bhg or 0) + (lg.getFont():getHeight() * (i - 1)),
+                2000, "right")
+        end
     end
     -- end of playfield area
     lg.pop()
@@ -1325,14 +1335,15 @@ function ply:drawQueue(cblk, w, h, count, forcecol, backdrop)
                     for x = 1, #blk[1][y] do
                         if blk[1][y][x] ~= 0 then
                             local bl = blk[1][y][x]
-                            local col = (not self.isfail) and (not forcecol) and c[tables.col[self.rotsys][bl]] or
+                            local col = (not self.isfail or game.showFailColors) and (not forcecol) and
+                                c[tables.col[self.rotsys][bl]] or
                                 forcecol or
                                 c.gray
                             local _, hg = self:getBoardSize()
                             local yh = (self.hmult) and y + hg or y
                             if backdrop then
                                 lg.setColor(1, 1, 1, 1)
-                                local d = (not self.isfail) and .2 or 0
+                                local d = (not self.isfail or game.showFailColors) and .2 or 0
                                 gfx.dblocks(bl, x + .165, yh + .165, w, h, .35, { col[1] - d, col[2] - d, col[3] - d })
                             end
                             gfx.dblocks(bl, x, yh, w, h, 1, col, game.tex[cb])

@@ -66,7 +66,7 @@ function states.lowestCells(blk, mtrx, x, y)
 end
 
 function states.lowestShift(blk, mtrx, x, y, d, lowy)
-    local tx, ty = math.floor(x), math.floor(y)
+    local tx, ty, i = math.floor(x), math.floor(y), 0
     while states.bMove(blk, mtrx, tx + d, ty) do
         tx = tx + d
         if lowy then
@@ -78,8 +78,9 @@ function states.lowestShift(blk, mtrx, x, y, d, lowy)
                 end
             end
         end
+        i = i + 1
     end
-    return tx, ty
+    return tx, ty, i
 end
 
 return states
