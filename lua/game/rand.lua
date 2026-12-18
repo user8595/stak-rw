@@ -5,6 +5,8 @@ local tools = require "lua.tools"
 local tables = require "lua.game.tables"
 local bagdef = { 1, 2, 3, 4, 5, 6, 7 }
 
+local lmth = love.math
+
 --- 7 bag randomizer
 ---@param init boolean
 ---@param ndisp integer
@@ -48,13 +50,13 @@ function rand.rand(init, ndisp, next, rotsys)
         local init_n = next
         local n = (ndisp > 0) and ndisp or 1
         for _ = 1, math.ceil(n / #tables.blk[rotsys]) * #tables.blk[rotsys] do
-            init_n[#init_n + 1] = love.math.random(1, #tables.blk[rotsys])
+            init_n[#init_n + 1] = lmth.random(1, #tables.blk[rotsys])
         end
         return init_n
     else
         local init_n = next
         for _ = 1, #tables.blk[rotsys] do
-            init_n[#init_n + 1] = love.math.random(1, #tables.blk[rotsys])
+            init_n[#init_n + 1] = lmth.random(1, #tables.blk[rotsys])
         end
         return init_n
     end

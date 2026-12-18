@@ -1,39 +1,36 @@
 local flash = {}
-flash.__index = flash
 ---creates new color flash object
 ---@param cols table -- colors to cycle in flash, structure: {{1, 0, 1}, {1, 0, 0}, ..}
 ---@param spd integer -- cycle speed
 ---@param t integer -- timer limit before increment
----@return table
-function flash.newFlash(cols, spd, t)
-    local fl = {
+function flash.newcol(cols, spd, t)
+    return {
         cols = cols,
         idx = 1,
         timer = 0,
         spd = spd,
         t = t,
     }
-    return setmetatable(fl, flash)
 end
 
 ---updates color flash object
 ---@param dt integer
-function flash:updateFlash(dt)
-    if self.timer < self.t then
-        self.timer = self.timer + dt * self.spd
+function flash.updateFlash(col, dt)
+    if col.timer < col.t then
+        col.timer = col.timer + dt * col.spd
     else
-        if self.idx + 1 <= #self.cols then
-            self.idx = self.idx + 1
+        if col.idx + 1 <= #col.cols then
+            col.idx = col.idx + 1
         else
-            self.idx = 1
+            col.idx = 1
         end
-        self.timer = self.timer - self.t
+        col.timer = col.timer - col.t
     end
 end
 
 ---sets color from color flash object
-function flash:setColor()
-    love.graphics.setColor(self.cols[self.idx])
+function flash.setColor(col)
+    return col.cols[col.idx]
 end
 
 return flash

@@ -2,7 +2,7 @@ function love.conf(t)
     -- new/neo to plus
     t.identity = "stak-p"
     t.version = "11.5"
-    -- t.console = true
+    t.console = (arg[2] == "debug" and not arg[#arg] == "no-console")
     t.window.icon = "/assets/icon.png"
     t.window.title = "stak-p"
     t.window.width = 1280

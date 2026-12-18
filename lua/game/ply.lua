@@ -3,18 +3,33 @@ local ply      = require "libs.classic":extend()
 local settings = require "lua.default.settings"
 local gCol     = require "lua.gCol"
 local states   = require "lua.game.states"
-local rotsys   = require "lua.game.rotsys"
+local rot      = require "lua.game.rotsys"
 local tables   = require "lua.game.tables"
 local rand     = require "lua.game.rand"
 local gfx      = require "lua.game.gfx"
 local game     = require "lua.default.game"
+local effect   = require "lua.game.effect"
 local lerp     = require "lua.lerp"
 local tClear   = require "lua.tClear"
 local tools    = require "lua.tools"
-local effect   = require "lua.game.effect"
+local dbg      = require "lua.dbg"
 
-local rot      = rotsys
 local lg, lk   = love.graphics, love.keyboard
+
+local c        = gCol[settings.colorscheme]
+
+local cust_f   = {
+    time = lg.newFont("assets/fonts/Picopixel.ttf", 24, "mono")
+}
+for _, v in pairs(cust_f) do
+    v:setFilter("nearest", "nearest")
+end
+
+-- temporary
+local clr = {
+    forty = false,
+    mara = false
+}
 
 ---creates new player object
 ---@param initX number -- initial x postion
@@ -39,9 +54,11 @@ local lg, lk   = love.graphics, love.keyboard
 ---@param target number -- lines target
 function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly, endly, lndly, ln_endly, ndisp, rotsys,
                  bagtype, useghost, target)
+    ---@format disable
     -- piece positions
     self.x = 0
     self.y = 0
+    self.lastgravy = 0
     self.initX = initX
     self.initY = (hmult) and initY + h or initY
     self.yrec = 2
@@ -105,7 +122,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.ctarget = 3
     -- for per-level handling
     -- self.handleidx = 1
-    self.grav = 0       -- 0 - 20+
+    self.grav = 1 / 60 -- 0 - 20+
     self.spinReward = 0 -- 0: none, 1: mini, 2: normal
     self.alreadyHold = false
     self.alreadyRot = false
@@ -122,7 +139,12 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         trp = 0,
         qd = 0,
         ac = 0,
+        max = {
+            comb = 0,
+            strk = 0
+        },
         spin = {
+            [0] = {0, 0},
             { 0, 0 },
             { 0, 0 },
             { 0, 0 },
@@ -146,6 +168,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.lineEfct = {}
     self.lockEfct = {}
     self.lPartEfct = {}
+    self.textEfct = {}
     self.fadeBlks = {}
     --TODO: Improve shake handling?
     self.sX = false
@@ -157,6 +180,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.sXval = 0
     self.sYval = 0
     self.sRval = 0
+
     self.x, self.y = self.initX, self.initY
     local hs = (hmult) and h * 2 or h
     for hg = 1, hs do
@@ -166,10 +190,63 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         end
     end
 
-    local _, _, _, _, _, _, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
-        false,
-        self.brot, self.d,
-        self.cblk)
+    local _, _, _, _, _, rot_usesonic, mr, rr = rot[rotsys](self, self.cblks, self.brd, self.x, self.y, false, self.brot, self.d, self.cblk)
+    -- keybind functionality
+    -- might be suitable for a replay system soon
+    self.keyfunc = {
+        [settings.keys.left] = function()
+            self:move(-1)
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.right] = function()
+            self:move(1)
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.cw] = function()
+            if self.dcd > 0 then
+                self.isdcd = true
+            end
+            self:rot(1)
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.ccw] = function()
+            if self.dcd > 0 then
+                self.isdcd = true
+            end
+            self:rot(-1)
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.flip] = function()
+            if self.useflip then
+                if self.dcd > 0 then
+                    self.isdcd = true
+                end
+                self:rot(2)
+            end
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.hdrop] = function()
+            self:hDrop()
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.sdrop] = function()
+            if self.forcesonic or rot_usesonic then
+                local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
+                if self.y >= lowestY then
+                    self:lock()
+                end
+            end
+            self.lastgravy = math.floor(self.y)
+        end,
+        [settings.keys.hold] = function()
+            if self.usehold then
+                self:holdfunc()
+            end
+            self.lastgravy = math.floor(self.y)
+        end
+    }
+    ---@format enable
+
     self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
     if self.mr > 0 and self.rr <= 0 then
         self.resetmode = 1
@@ -179,6 +256,11 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
         self.resetmode = 3 -- disable resets
     end
     tools.concatTab(self.next, rand[self.bagtype](true, self.ndisp, self.next, self.rotsys))
+
+    -- tempoary
+    for k, _ in pairs(clr) do
+        clr[k] = false
+    end
 end
 
 function ply:focus(f)
@@ -274,7 +356,7 @@ function ply:irsfunc()
         if lk.isDown(settings.keys.cw) and states.bMove(self.cblks[2], self.brd, self.x, self.y) then
             self.brot = 2
         end
-        if lk.isDown(settings.keys.flip) and states.bMove(self.cblks[2], self.brd, self.x, self.y) then
+        if lk.isDown(settings.keys.flip) and states.bMove(self.cblks[3], self.brd, self.x, self.y) then
             self.brot = 3
         end
     end
@@ -289,10 +371,8 @@ function ply:ihsfunc()
 end
 
 function ply:initPiece()
-    local _, _, _, _, _, _, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
-        false,
-        self.brot, self.d,
-        self.cblk)
+    local _, _, _, _, _, _, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
+        self.brot, self.d, self.cblk)
     if self.next then
         if self.next[1] then
             self.cblk = self.next[1]
@@ -304,6 +384,9 @@ function ply:initPiece()
     end
     self:setblk(self.cblk)
     self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
+    self.prevlns, self.prevspin = 0, 0
+    self.lastkick = 0
+    self.lastgravy = 0
     self.pieces = self.pieces + 1
     if self.dcd > 0 then
         self.isdcd = true
@@ -380,7 +463,17 @@ function ply:getFail()
     return false
 end
 
---TODO: Fix mini spins not bein
+function ply:getClear()
+    for y = 1, #self.brd do
+        for x = 1, #self.brd[y] do
+            if self.brd[y][x] ~= 0 then
+                return false
+            end
+        end
+    end
+    return true
+end
+
 function ply:getSpin()
     local spin = tables.spin[self.rotsys][self.brot]
     -- speen
@@ -401,7 +494,7 @@ function ply:getSpin()
         end
         if s(1) and s(2) and (s(3) or s(4)) then
             return 2 -- full
-        elseif imb() or ((s(1) or s(2)) and s(3) and s(4)) then
+        elseif ((s(1) or s(2)) and s(3) and s(4)) or imb() then
             return 1 -- mini
         end
     else
@@ -485,7 +578,6 @@ function ply:bAdd(blk, mtrx, x, y)
                 self:lndlyfunc(y)
                 if self.ln_endly > 0 then
                     self.isendly = true
-                    print("trigger entry delay")
                 end
             end
         end
@@ -507,8 +599,10 @@ function ply:bAdd(blk, mtrx, x, y)
 end
 
 function ply:movefunc(d)
-    local lastX, lastY = self.x, self.y
-    self.x = self.x + d
+    local _, _, _, _, movereset = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
+        self.brot, self.d, self.cblk)
+    local lastX, lastY          = self.x, self.y
+    self.x                      = self.x + d
     if self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) or
         self.y >= states.lowestCells(self.cblks[self.brot], self.brd, lastX, lastY) then
         if self.resetmode == 2 then
@@ -521,25 +615,21 @@ function ply:movefunc(d)
     if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
         self:lock()
     end
+    if movereset then
+        self.ldlytimer = 0
+    end
 end
 
 function ply:move(d)
     self.dastimer = 0
     if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) then
-        local _, _, _, _, movereset = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false, self.brot,
-            self.d,
-            self.cblk)
         self:movefunc(d)
-        if movereset then
-            self.ldlytimer = 0
-        end
     end
 end
 
 function ply:rot(d)
     local tr = (self.brot + d <= 0) and #self.cblks or (self.brot + d > #self.cblks) and 1 or self.brot + d
-
-    if d == 2 then
+    if d == 2 and #tables.blk[self.rotsys][self.cblk] >= 4 then
         if self.brot == 1 then
             tr = (#self.cblks > 2) and 3 or 1
         elseif self.brot == 2 then
@@ -552,9 +642,8 @@ function ply:rot(d)
     end
     self.d = (d >= 1) and 2 or 1
 
-    local isrot, x, y, kick, movereset = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
-        (d >= 2) and true or false, tr,
-        self.d, self.cblk)
+    local isrot, x, y, kick, movereset = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
+        (d >= 2) and true or false, tr, self.d, self.cblk)
     if isrot and (self.resetmode == 1 and self.mr or self.rr) > 0 then
         local lastX, lastY, lastR = self.x, self.y, self.brot
         self.x, self.y, self.brot, self.lastkick = x, y, tr, kick
@@ -582,10 +671,6 @@ end
 function ply:shiftBlk(d, lowy, dt)
     if self.cblks and not self.isfail then
         local _, h = self:getBoardSize()
-        local _, _, _, _, movereset = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
-            false,
-            self.brot, self.d,
-            self.cblk)
         if self.dastimer < self.das - dt then
             self.dastimer = self.dastimer + dt
         else
@@ -593,15 +678,11 @@ function ply:shiftBlk(d, lowy, dt)
                 self.arrtimer = self.arrtimer + dt
             else
                 if not self.isendly and not self.islndly and not self.isdcd then
-                    local lowX, lowXy, shft = states.lowestShift(self.cblks[self.brot], self.brd, self.x, self.y, d,
+                    local _, lowXy, shft = states.lowestShift(self.cblks[self.brot], self.brd, self.x, self.y, d,
                         (self.grav >= h) and true or lowy)
                     if self.arr ~= 0 then
                         if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) then
                             self:movefunc(d)
-
-                            if movereset then
-                                self.ldlytimer = 0
-                            end
                         end
                         if self.grav > h or lowy and self.grav > h then
                             for _ = 1, #self.brd do
@@ -629,8 +710,8 @@ function ply:shiftBlk(d, lowy, dt)
 end
 
 function ply:drop(dt)
-    local _, _, _, _, _, rot_sonic = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false, self.brot,
-        self.d)
+    local _, _, _, _, _, rot_usesonic = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
+        self.brot, self.d, self.cblk)
     if self.cblks and not self.isfail and not self.isendly and not self.islndly then
         local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
         if self.sdf > 0 then
@@ -639,7 +720,7 @@ function ply:drop(dt)
                 self.y = self.y + gUpd
             else
                 self.y = lowestY
-                if self.forcesonic or rot_sonic then
+                if self.forcesonic or rot_usesonic then
                     if not self.sdlock then
                         self:lock()
                     end
@@ -660,7 +741,6 @@ function ply:lock(noprogress)
     for y = 1, #self.cblks[self.brot] do
         for x = 1, #self.cblks[self.brot][y] do
             local blk = self.cblks[self.brot][y][x]
-            local c = gCol[settings.colorscheme]
             if blk ~= 0 then
                 if self.invis ~= 1 then
                     effect.newlock(self.lockEfct, blk, math.floor(x + self.x), math.floor(y + self.y), settings.blkW,
@@ -686,6 +766,7 @@ function ply:lock(noprogress)
         self.dastimer = 0
     end
     self.ldlytimer = 0
+    self.brot = 1
 end
 
 function ply:lineClear()
@@ -705,9 +786,14 @@ function ply:lineClear()
     }
 
     local _, cblkstr = self:getBlk()
-    if self.cblk == 6 then
-        print("prevspin: " .. self.prevspin .. " [" .. cblkstr .. "]")
+
+    if arg[2] == "debug" then
+        print("prevspin: " .. self.prevspin .. " [" .. cblkstr .. ", #" .. self.pieces .. "/" .. self.prevlns .. "]")
+        if self:getClear() then
+            print("all clear [" .. tostring(self:getClear()) .. ", " .. self.prevlns .. "]")
+        end
     end
+
     if self.prevlns > 0 and self.prevlns <= #self.lnfuncs then
         if self.lnfuncs[self.prevlns] and type(self.lnfuncs[self.prevlns]) == "function" then
             self.lnfuncs[self.prevlns]()
@@ -725,6 +811,40 @@ function ply:lineClear()
         end
     else
         self.comb = 0
+        self.sts.spin[self.prevlns][self.prevspin] = (self.prevspin > 0) and
+            self.sts.spin[self.prevlns][self.prevspin] + 1 or
+            self.sts.spin[self.prevlns][self.prevspin]
+    end
+
+    self.sts.ac = (self:getClear()) and self.sts.ac + 1 or self.sts.ac
+
+    self.sts.max.comb = (self.sts.max.comb < self.comb) and self.comb or self.sts.max.comb
+    self.sts.max.strk = (self.sts.max.strk < self.strk) and self.strk or self.sts.max.strk
+
+    local bwd, bhg = self:getBoardSize()
+    if self.lines >= 40 and not clr.forty then
+        clr.forty = true
+        tClear(self.textEfct)
+        effect.newtextf(self.textEfct,
+            { c.yellow, string.format("%s/%gL\n", tools.formatTime(self.time), self.lines), c.orange,
+                string.format(
+                    "%g / %.2fp/s [%g]", self.pieces, self.pieces / self.time, self.keys) },
+            cust_f.time,
+            settings.blkW * bwd + 40,
+            (settings.blkH * bhg) + -cust_f.time:getHeight() + 15, "left", c.yellow,
+            0, 4, 1, 1, true, 1, 1, 0.1, 0.1)
+    end
+    if self.lines >= 200 and not clr.mara then
+        clr.mara = true
+        tClear(self.textEfct)
+        effect.newtextf(self.textEfct,
+            { c.green, string.format("%s/%gL\n", tools.formatTime(self.time), self.lines), c.yellow,
+                string.format(
+                    "%g / %.2fp/s [%g]", self.pieces, self.pieces / self.time, self.keys) },
+            cust_f.time,
+            settings.blkW * bwd + 40,
+            (settings.blkH * bhg) + -cust_f.time:getHeight() + 15, "left", c.yellow,
+            0, 4, 1, 1, true, 1, 1, 0.1, 0.1)
     end
 
     local prevlv, prevmlv = self.lv, self.mlv
@@ -734,21 +854,19 @@ function ply:lineClear()
 end
 
 function ply:hDrop()
-    local _, _, _, _, _, rot_sonic = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false, self.brot,
-        self.d)
+    local _, _, _, _, _, rot_usesonic = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
+        self.brot, self.d, self.cblk)
     self.y = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
     if not self.forcesonic then
-        if not rot_sonic then
+        if not rot_usesonic then
             self:lock()
         end
     end
 end
 
 function ply:holdfunc(norotreset)
-    local _, _, _, _, _, _, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
-        false,
-        self.brot, self.d,
-        self.cblk)
+    local _, _, _, _, _, _, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
+        self.brot, self.d, self.cblk)
     if not self.alreadyHold then
         if self.hold ~= 0 then
             local ctemp = self.cblk
@@ -778,92 +896,20 @@ function ply:holdfunc(norotreset)
     end
 end
 
-local dbg = {
-    clr = 0, pos = 0, bag = 0
-}
 function ply:key(k)
-    local _, _, _, _, _, rot_sonic = rotsys[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false, self.brot,
-        self.d)
+    for _, ky in pairs(settings.keys) do
+        if k == ky then
+            self.keys = self.keys + 1
+            break
+        end
+    end
     if self.cblks and not self.isfail and not self.isendly and not self.islndly then
-        if k == settings.keys.left then
-            self.keys = self.keys + 1
-            self:move(-1)
-        end
-        if k == settings.keys.right then
-            self.keys = self.keys + 1
-            self:move(1)
-        end
-        if k == settings.keys.cw then
-            self.keys = self.keys + 1
-            if self.dcd > 0 then
-                self.isdcd = true
-            end
-            self:rot(1)
-        end
-        if k == settings.keys.ccw then
-            self.keys = self.keys + 1
-            if self.dcd > 0 then
-                self.isdcd = true
-            end
-            self:rot(-1)
-        end
-        if k == settings.keys.flip and self.useflip then
-            self.keys = self.keys + 1
-            if self.dcd > 0 then
-                self.isdcd = true
-            end
-            self:rot(2)
-        end
-        if k == settings.keys.hdrop then
-            self.keys = self.keys + 1
-            self:hDrop()
-        end
-        if k == settings.keys.sdrop then
-            self.keys = self.keys + 1
-            if self.forcesonic or rot_sonic then
-                local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
-                if self.y >= lowestY then
-                    self:lock()
-                end
-            end
-        end
-        if k == settings.keys.hold and self.usehold then
-            self.keys = self.keys + 1
-            self:holdfunc()
+        if self.keyfunc[k] then
+            self.keyfunc[k]()
         end
     end
 
-    if arg[2] == "debug" then
-        if k == "e" then
-            self:clrBrd()
-            tClear(self.fadeBlks)
-            self:initPos()
-            dbg.clr = dbg.clr + 1
-        end
-        if k == "t" then
-            self:initPos()
-            self.cblk = 0
-            self.hold = 0
-            tClear(self.next)
-            if #self.next < self.ndisp or self.ndisp then
-                tools.concatTab(self.next, rand[self.bagtype](true, self.ndisp, self.next, self.rotsys))
-            end
-            self:initPiece()
-            dbg.bag = dbg.bag + 1
-        end
-        if k == "r" then
-            self:initPos()
-            dbg.pos = dbg.pos + 1
-        end
-
-        if k == "backspace" then
-            if not lk.isDown("lctrl", "rctrl") then
-                self:addRows(math.random(1, settings.boardW), 1, love.math.random(1, 4), "g")
-            else
-                self:addRows(4, 4, 1, "g")
-            end
-        end
-    end
+    dbg.keys(self, k)
 end
 
 function ply:keyreleased(k)
@@ -879,6 +925,8 @@ end
 ---@param dt integer
 function ply:update(dt)
     if not self.isfail then
+        local _, _, _, _, _, rot_usesonic, mr, rr = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
+            self.brot, self.d, self.cblk)
         local _, bhg = self:getBoardSize()
 
         local lowestY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
@@ -887,18 +935,29 @@ function ply:update(dt)
         if not self.isendly and not self.islndly then
             if lowestY - self.y >= self.grav then
                 self.y = self.y + gUpd
+                self.prevspin = 0
             else
                 self.y = lowestY
             end
 
             if self.y >= lowestY then
+                local reset = (self.resetmode == 2) and self.rr or self.mr
+                if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+                    self:lock()
+                end
                 if self.ldlytimer < self.ldly - dt then
                     self.ldlytimer = self.ldlytimer + dt
                 else
                     self:lock()
                 end
             else
-                self.ldlytimer = 0
+                if (math.floor(self.y) ~= self.lastgravy and (rot_usesonic or self.forcesonic)) then
+                    self.ldlytimer = 0
+                end
+                -- might not be accurate
+                if rot_usesonic and (math.floor(self.y) ~= self.lastgravy) then
+                    self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
+                end
             end
         end
 
@@ -965,6 +1024,7 @@ function ply:update(dt)
     effect.updatelock(self.fadeBlks, dt)
     effect.updatelclear(self.lineEfct, dt)
     effect.updatelpart(self.lPartEfct, dt)
+    effect.updtextf(self.textEfct, dt)
 end
 
 function ply:brdStencil(func, blkW, blkH)
@@ -1021,8 +1081,18 @@ function ply:drwTrgtLn(w, h, val, max, c, cnear)
     end
 end
 
-function ply:drwInterface()
+function ply:drwUI(blkW, blkH)
     --TODO: Finish UI
+    local bwd, bhg = self:getBoardSize()
+    local yalign = blkH * bhg
+
+    lg.push()
+    lg.translate(0, yalign)
+    -- place ui elements here
+    effect.drawtextf(self.textEfct)
+    lg.setColor(1, 1, 1, 1)
+    lg.print(tools.formatTime(self.time), cust_f.time, blkW * bwd + 40, (blkH * bhg) + -cust_f.time:getHeight() - 6)
+    lg.pop()
 end
 
 function ply:drwOverlay()
@@ -1030,7 +1100,6 @@ function ply:drwOverlay()
 end
 
 function ply:drwPiece(blks, blkX, blkY, blkW, blkH, a, ghost, persp, rotcenter, tex, coloverride)
-    local c = gCol[settings.colorscheme]
     local py = (settings.smoothfall) and blkY or math.floor(blkY)
     if self.cblk > 0 and self.cblk <= #tables.blk[self.rotsys] then
         local blocks = blks
@@ -1079,7 +1148,6 @@ function ply:drwPiece(blks, blkX, blkY, blkW, blkH, a, ghost, persp, rotcenter, 
 end
 
 function ply:drwBoardOutline(blkW, blkH, persp, a)
-    local c = gCol[settings.colorscheme]
     local co = (not self.isfail or game.showFailColors) and c.white or c.light_gray
 
     self:brdStencil(function()
@@ -1088,8 +1156,6 @@ function ply:drwBoardOutline(blkW, blkH, persp, a)
 end
 
 function ply:drwBoardBlk(blkW, blkH, a)
-    local c = gCol[settings.colorscheme]
-
     if settings.perspEfct then
         gfx.dpersp(self.brd, blkW, blkH, a, tables.col[self.rotsys],
             (self.isfail and not game.showFailColors) and "gray" or nil)
@@ -1107,18 +1173,10 @@ function ply:drwBoardBlk(blkW, blkH, a)
 end
 
 ---draws player board
-local cust_f = {
-    time = lg.newFont("assets/fonts/Picopixel.ttf", 16, "mono")
-}
-for _, v in pairs(cust_f) do
-    v:setFilter("nearest", "nearest")
-end
-
 function ply:drawBrd(blkW, blkH)
     -- !NOTE
     -- keep base x & y values to 0 if you need to render a object, as it's already handled by lg.translate(x, y)
     local bwd, bhg = self:getBoardSize()
-    local c = gCol[settings.colorscheme]
     -- board translate & rotations
     lg.push()
     lg.translate(self.brdX + ((blkW * bwd) / 2), self.brdY + ((blkH * bhg) / 2))
@@ -1213,6 +1271,7 @@ function ply:drawBrd(blkW, blkH)
     end
 
     self:drwTrgtLn(blkW, blkH, self.val, self.max, c.yellow, c.green)
+    self:drwTrgtLn(blkW, blkH, self.val, 40, c.orange, c.red)
     lg.setLineWidth(1)
 
     if settings.advancedinfo then
@@ -1237,53 +1296,9 @@ function ply:drawBrd(blkW, blkH)
         self:drwMtr(gCol[settings.colorscheme].red, c.white, -blkW / 2.5, settings.blkW, settings.blkH, self.gQueue)
     end
 
-    lg.push()
-    lg.translate(blkW * bwd + 40, (blkH * #self.brd) - cust_f.time:getHeight() - 6)
-    lg.scale(1.5, 1.5)
-    lg.setColor(1, 1, 1, 1)
-    lg.print(tools.formatTime(self.time), cust_f.time, 0, 0)
-    lg.pop()
+    self:drwUI(blkW, blkH)
+    dbg.gameinfo(self, bhg)
 
-    if arg[2] == "debug" then
-        lg.setColor(1, 1, 1, 1)
-        lg.print(
-            self:getDanger(bhg) ..
-            " " ..
-            #self.next ..
-            " " ..
-            self.brot ..
-            ", " ..
-            self.d .. ", [" .. self.prevspin ..
-            "] (" ..
-            self.lastkick ..
-            ") \n" .. self.val .. "/" .. self.max .. " " .. tostring(self.isfail) .. " " .. self
-            .dastimer .. "/" .. self.arrtimer ..
-            "\n" ..
-            dbg.pos ..
-            "/" ..
-            dbg.clr ..
-            "/" ..
-            dbg.bag ..
-            "\nstrk: " .. self:getStrk() .. " comb: " .. self:getComb() ..
-            "\n" .. self.time .. "\n" .. self.ldlytimer .. "/" .. self
-            .ldly ..
-            "\n" ..
-            self.pieces .. "\n" .. self.mr .. "/" .. self.rr ..
-            "/" ..
-            string.format("%.2f, %g\n%.2f\n%s/%s\n%s/%s\n%s\n%s/%s\n%s/%s/%s/%s [%s]\n", self.pieces / self.time,
-                self.keys, self.keys / self.pieces,
-                self.endlytimer,
-                self.endly,
-                self.lndlytimer, self.lndly, self.prevlns, self.lv, self.mlv, self.sts.sg, self.sts.db, self.sts.trp,
-                self.sts.qd, self.sts.ac) ..
-            table.concat(self.clrYPos, ", "), 0,
-            (self.hmult) and blkH * bhg or 0)
-        for i = 1, #self.sts.spin, 1 do
-            lg.printf("[" .. table.concat(self.sts.spin[i], ", ") .. "]", -2000 - 8,
-                ((self.hmult) and blkH * bhg or 0) + (lg.getFont():getHeight() * (i - 1)),
-                2000, "right")
-        end
-    end
     -- end of playfield area
     lg.pop()
     lg.setLineWidth(1)
@@ -1327,7 +1342,6 @@ function ply:drawQueue(cblk, w, h, count, forcecol, backdrop)
         }
     }
     local function q(cb)
-        local c = gCol[settings.colorscheme]
         local blk = tables.blk[self.rotsys][cb]
         if cb then
             if cb > 0 and cb <= #tables.blk[self.rotsys] then

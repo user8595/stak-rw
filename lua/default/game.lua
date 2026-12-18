@@ -27,7 +27,7 @@ if settings.blkTheme ~= "flat" then
 end
 
 for _, v in ipairs(lfs.getDirectoryItems("lua/game/skins")) do
-    table.insert(game.skinList, v)
+    game.skinList[#game.skinList+1] = v
     print(v)
 end
 

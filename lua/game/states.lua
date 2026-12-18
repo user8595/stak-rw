@@ -1,5 +1,6 @@
 -- game loop checks
 local states = {}
+local lmth = love.math
 
 --- returns framestep-like value with multipling dt
 ---@param fps number
@@ -16,7 +17,7 @@ function states.shuffle(t)
     local s = {}
     for i = 1, #t do s[i] = t[i] end
     for i = #t, 2, -1 do
-        local j = love.math.random(i)
+        local j = lmth.random(i)
         s[i], s[j] = s[j], s[i]
     end
     return s

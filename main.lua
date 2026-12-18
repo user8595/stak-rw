@@ -2,12 +2,14 @@ local lg, lk, lm, lw = love.graphics, love.keyboard, love.mouse, love.window
 local tick = require("libs.tick")
 local settings = require("lua.default.settings")
 local fonts = require("lua.default.fonts")
-local debug = require("lua.debug")
+local dbg = require("lua.dbg")
 local game = require("lua.default.game")
 local loop = require("lua.game.scene.loop")
 local scenes = require("lua.game.scene.scenes")
 local defvals = require("lua.default.defvals")
-local tables = require("lua.game.tables")
+
+gamever = "v0.1dev"
+local gametitle = "stak-p " .. (string.sub(gamever, 1, 1) == "v" and string.sub(gamever, 2, -1) or gamever)
 
 local ply = defvals.newply(
 	settings.usehold,
@@ -30,6 +32,8 @@ function love.load()
 	if arg[2] == "debug" then
 		settings.isDebug = true
 	end
+
+	lw.setTitle(gametitle)
 
 	-- the culmination of your soul
 	tick.rate = 1 / settings.framestep
@@ -144,10 +148,15 @@ end
 function love.update(dt)
 	loop[game.scene](ply, dt)
 
-	if mousetmr < 4 then
-		mousetmr = mousetmr + dt
+	if not game.isPaused and not game.isPauseDelay and not ply.isfail then
+		if mousetmr < 4 then
+			mousetmr = mousetmr + dt
+		else
+			lm.setVisible(false)
+		end
 	else
-		lm.setVisible(false)
+		lm.setVisible(true)
+		mousetmr = 0
 	end
 	if lk.isDown("=") then
 		settings.scale = settings.scale + dt
@@ -161,8 +170,8 @@ function love.draw()
 	scenes[game.scene](ply)
 
 	if settings.isDebug then
-		debug.gameinfo(ply, resetcount)
+		dbg.stsinfo(ply, resetcount)
 	end
 	lg.setColor(1, 1, 1, 0.25)
-	lg.print("v0.1dev", fonts.othr, 10, lg.getHeight() - 25)
+	lg.print(gamever, fonts.othr, 10, lg.getHeight() - 25)
 end
