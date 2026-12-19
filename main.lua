@@ -9,7 +9,7 @@ local scenes = require("lua.game.scene.scenes")
 local defvals = require("lua.default.defvals")
 
 gamever = "v0.1dev"
-local gametitle = "stak-p " .. (string.sub(gamever, 1, 1) == "v" and string.sub(gamever, 2, -1) or gamever)
+local gametitle = "stak-plus " .. (string.sub(gamever, 1, 1) == "v" and string.sub(gamever, 2, -1) or gamever)
 
 local ply = defvals.newply(
 	settings.usehold,

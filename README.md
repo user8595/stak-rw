@@ -1,6 +1,6 @@
 <img src="./assets/icon.png" width="48" alt="stak" align="left">
 
-## stak-plus
+## stak-plus/rw
 
 A rewrite of a WIP puzzle game, from the ground up.
 
@@ -15,6 +15,6 @@ Very early in development stages, so expect instabilities.
 
 - `no-console`: Disables console from launching, should be paired with `debug` to take effect
 
-## License
+## license
 
 Licensed under the [MIT License](/LICENSE.md).
