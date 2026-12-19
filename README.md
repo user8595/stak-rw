@@ -4,7 +4,7 @@
 
 A rewrite of a WIP puzzle game, from the ground up.
 
-Very early in development stages, so expect instabilties.
+Very early in development stages, so expect instabilities.
 
 <!--legacy for now on-->
 <!--Old version might be updated, _soon™_-->
