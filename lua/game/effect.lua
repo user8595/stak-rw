@@ -28,7 +28,7 @@ function effect.newlock(tab, blk, x, y, w, h, ftime, a, aspd, col, usetex)
         a = a,
         amax = a,
         aspd = aspd,
-        col = (type(col) == "table") and col or nil,
+        col = (type(col) == "table") and col or { 1, 1, 1, 1 },
         usetex = usetex,
     }
 end
@@ -116,7 +116,7 @@ function effect.drawlock(tab, nosettings, tex, bright)
     end
 end
 
---TODO: Finish line clear & particle effects
+--TODO: Finish line clear effects
 ---creates new line clear object
 ---@param tab any
 ---@param y any
@@ -152,38 +152,36 @@ end
 ---@param y integer
 ---@param w integer
 ---@param h integer
+---@param bwd integer
+---@param col table
 ---@param a integer
 ---@param aspd integer
 ---@param vx integer
 ---@param vy integer
-function effect.newlpart(tab, blk, x, y, w, h, a, aspd, vx, vy)
-    -- local rinit = (v < 1) and v or 1
-    -- local r = {
-    --     x = { lmth.random(-rinit, -.01), lmth.random(.01, rinit) },
-    --     y = { lmth.random(-rinit, -.01), lmth.random(.01, rinit) }
-    -- }
-
-    -- local vx, vy = lmth.random(-v, v), lmth.random(-v, v)
-
-    -- if vx == 0 or vy == 0 then
-    --     print("you aer very lucky (vx: " .. vx .. ", vy: " .. vy .. ")")
-    -- end
-
-    -- vx, vy =
-    --     (vx ~= 0) and vx or r.x[math.floor(lmth.random(1, 2))],
-    --     (vy ~= 0) and vy or r.y[math.floor(lmth.random(1, 2))]
+---@param vxaccel integer
+---@param vyaccel integer
+function effect.newlpart(tab, blk, x, y, w, h, bwd, col, a, aspd, vx, vy, vxaccel, vyaccel)
+    local velx = (vx) and
+        ((x < bwd / 2) and lmth.random(-vx, (-vx < 1) and -1 or -0.1) or ((x == bwd / 2) and lmth.random(-vx / 2, vx / 2) or lmth.random((vx > 1) and 1 or 0.1, vx))) or
+        1
+    local vely = (vy) and lmth.random(-vy, (-vy < -1) and -1 or -0.1) or -1
+    local vxa = (vxaccel) and ((velx > 0) and vxaccel or -vxaccel)
 
     tab[#tab + 1] = {
-        blk = (blk) and blk or "g", -- g
-        x = (x) and x or 0,
-        y = (y) and y or 0,
-        w = (w) and w or 30,
-        h = (h) and h or 30,
-        a = (a) and a or 1,
-        aspd = (aspd) and lmth.random(1.25, aspd) or lmth.random(-1, 1),
-        vx = lmth.random(-vx, vx),
-        vy = lmth.random(-vy, vy),
+        blk = blk or "g", -- g
+        x = x or 0,
+        y = y or 0,
+        w = w or 30,
+        h = h or 30,
+        a = a or 1,
+        aspd = aspd or 1,
+        col = (type(col) == "table") and col or { 1, 1, 1, 1 },
+        vx = velx,
+        vy = vely,
+        vxaccel = (vxaccel) and vxa or 0,
+        vyaccel = vyaccel or 0
     }
+    -- print(x .. ", " .. y .. ", " .. velx .. ", " .. vely)
 end
 
 function effect.updatelpart(tab, dt)
@@ -194,6 +192,8 @@ function effect.updatelpart(tab, dt)
         else
             table.remove(tab, i)
         end
+        lpart.vx = lpart.vx + dt * lpart.vxaccel
+        lpart.vy = lpart.vy + dt * lpart.vyaccel
         lpart.x = lpart.x + dt * lpart.vx
         lpart.y = lpart.y + dt * lpart.vy
     end
@@ -203,6 +203,48 @@ function effect.drawlpart(tab, tex)
     for i = #tab, 1, -1 do
         local lpart = tab[i]
         gfx.dblocks(lpart.blk, lpart.x, lpart.y, lpart.w, lpart.h, lpart.a, lpart.col, (tex) and tex or nil)
+    end
+end
+
+---creates new harddrop effect
+---@param tab table
+---@param x integer
+---@param y integer
+---@param w integer
+---@param h integer
+---@param lowy integer
+---@param col table
+---@param aspd integer
+function effect.newhde(tab, x, y, w, h, lowy, col, aspd)
+    local c = (type(col) == "table") and col or { 1, 1, 1, 1 }
+    tab[#tab + 1] = {
+        x = x or 0,
+        y = y or 0,
+        w = w or 0,
+        h = h or 0,
+        lowy = lowy or 0,
+        col = c,
+        a = c[4] or 1,
+        aspd = aspd or 0
+    }
+end
+
+function effect.updatehde(tab, dt)
+    for i = #tab, 1, -1 do
+        local hde = tab[i]
+        if hde.a > 0 then
+            hde.a = hde.a - dt * hde.aspd
+        else
+            table.remove(tab, i)
+        end
+    end
+end
+
+function effect.drawhde(tab)
+    for i = #tab, 1, -1 do
+        local hde = tab[i]
+        lg.setColor(hde.col[1], hde.col[2], hde.col[3], hde.a)
+        lg.rectangle("fill", hde.w * hde.x, hde.h * hde.y, hde.w, hde.h + (hde.h * (hde.lowy - hde.y)))
     end
 end
 
@@ -232,10 +274,10 @@ function effect.newtextf(tab, str, font, x, y, align, col, r, t, a, fspd, vfade,
     local f = (font) and font or lg.getFont()
     local strtab, stridx = {}, 0
     if type(str) == "table" then
-        for i = 1, #str do
+        for i = #str, 1, -1 do
             if i % 2 == 0 then
                 stridx = stridx + 1
-                strtab[stridx] = (str[i]) and str[i] or ""
+                strtab[stridx] = (str[2 * stridx]) and str[2 * stridx] or ""
             end
         end
     end

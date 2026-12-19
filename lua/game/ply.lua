@@ -162,12 +162,14 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.max = target
     self.fadedur = 3
     self.fadespeed = 3
-    self.lnfuncs = {}
+    self.lnfuncs = {} -- line clear functions
+    -- TODO: Finish garbage queue handling
     self.gQueue = {}  -- garbage queue
-    self.clrYPos = {} -- for line effect & particles, lndly
+    self.clrYPos = {} -- for lndly. function
     self.lineEfct = {}
     self.lockEfct = {}
     self.lPartEfct = {}
+    self.hDropEfct = {}
     self.textEfct = {}
     self.fadeBlks = {}
     --TODO: Improve shake handling?
@@ -539,6 +541,7 @@ end
 ---@param x integer
 ---@param y integer
 function ply:bAdd(blk, mtrx, x, y)
+    local bwd, _ = self:getBoardSize()
     if blk then
         for my = 1, #blk do
             for mx = 1, #blk[my] do
@@ -564,6 +567,10 @@ function ply:bAdd(blk, mtrx, x, y)
             self.lines = self.lines + 1
             self.prevlns = self.prevlns + 1
             for x = 1, #mtrx[y] do
+                if settings.lparteffect then
+                    effect.newlpart(self.lPartEfct, mtrx[y][x], x, y, settings.blkW, settings.blkH, bwd,
+                        c[tables.col[self.rotsys][mtrx[y][x]]], 0.6, 1.85, 3.5, 7, 2, 45)
+                end
                 mtrx[y][x] = 0
                 effect.removelockefct(self.fadeBlks, y, x)
             end
@@ -605,14 +612,14 @@ function ply:movefunc(d)
     self.x                      = self.x + d
     if self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) or
         self.y >= states.lowestCells(self.cblks[self.brot], self.brd, lastX, lastY) then
-        if self.resetmode == 2 then
+        if self.resetmode == 2 and not self.resetmode == 3 then
             self.rr = (self.rr > 0) and self.rr - 1 or self.rr
         else
             self.mr = (self.mr > 0) and self.mr - 1 or self.mr
         end
     end
     local reset = (self.resetmode == 2) and self.rr or self.mr
-    if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+    if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) and not self.resetmode == 3 then
         self:lock()
     end
     if movereset then
@@ -644,7 +651,7 @@ function ply:rot(d)
 
     local isrot, x, y, kick, movereset = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y,
         (d >= 2) and true or false, tr, self.d, self.cblk)
-    if isrot and (self.resetmode == 1 and self.mr or self.rr) > 0 then
+    if (self.resetmode == 3) and isrot or (isrot and (self.resetmode == 1 and self.mr or self.rr) > 0) then
         local lastX, lastY, lastR = self.x, self.y, self.brot
         self.x, self.y, self.brot, self.lastkick = x, y, tr, kick
         self.prevspin = self:getSpin()
@@ -659,7 +666,7 @@ function ply:rot(d)
         end
         -- move reset locking
         local reset = (self.resetmode == 2) and self.rr or self.mr
-        if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+        if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) and self.resetmode ~= 3 then
             self:lock()
         end
         if movereset then
@@ -697,7 +704,7 @@ function ply:shiftBlk(d, lowy, dt)
                         self.x, self.y = self.x, lowXy
                         for _ = 1, shft, 1 do
                             self:movefunc(d)
-                            if ((self.resetmode == 2) and self.rr or self.mr <= 0) and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+                            if ((self.resetmode == 2) and self.rr or self.mr <= 0) and self.resetmode ~= 3 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
                                 break
                             end
                         end
@@ -726,7 +733,7 @@ function ply:drop(dt)
                     end
                 end
                 local reset = (self.resetmode == 2) and self.rr or self.mr
-                if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+                if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) and self.resetmode ~= 3 then
                     self:lock()
                 end
                 self.sdlock = true
@@ -818,8 +825,8 @@ function ply:lineClear()
 
     self.sts.ac = (self:getClear()) and self.sts.ac + 1 or self.sts.ac
 
-    self.sts.max.comb = (self.sts.max.comb < self.comb) and self.comb or self.sts.max.comb
-    self.sts.max.strk = (self.sts.max.strk < self.strk) and self.strk or self.sts.max.strk
+    self.sts.max.comb = (self.sts.max.comb - 1 < self:getComb()) and self:getComb() or self.sts.max.comb
+    self.sts.max.strk = (self.sts.max.strk - 1 < self:getStrk()) and self:getStrk() or self.sts.max.strk
 
     local bwd, bhg = self:getBoardSize()
     if self.lines >= 40 and not clr.forty then
@@ -856,7 +863,22 @@ end
 function ply:hDrop()
     local _, _, _, _, _, rot_usesonic = rot[self.rotsys](self, self.cblks, self.brd, self.x, self.y, false,
         self.brot, self.d, self.cblk)
-    self.y = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
+    local lowY = states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y)
+    local _, cB, _ = self:getBlk()
+    local cl = (settings.hdropeffect ~= 2) and c[tables.col[self.rotsys][cB]] or
+        ((type(settings.hdropeffectcol) ~= "table") and tools.hexrgb(settings.hdropeffectcol) or settings.hdropeffectcol)
+
+    if settings.hdropeffect > 0 then
+        for y = #self.cblks[self.brot], 1, -1 do
+            for x = #self.cblks[self.brot][y], 1, -1 do
+                if self.cblks[self.brot][y][x] ~= 0 then
+                    effect.newhde(self.hDropEfct, self.x + (x - 1), self.y + (y - 1), settings.blkW, settings.blkH, lowY,
+                        { cl[1], cl[2], cl[3], 0.2 }, 1.35)
+                end
+            end
+        end
+    end
+    self.y = lowY
     if not self.forcesonic then
         if not rot_usesonic then
             self:lock()
@@ -942,7 +964,7 @@ function ply:update(dt)
 
             if self.y >= lowestY then
                 local reset = (self.resetmode == 2) and self.rr or self.mr
-                if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) then
+                if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) and self.resetmode ~= 3 then
                     self:lock()
                 end
                 if self.ldlytimer < self.ldly - dt then
@@ -1024,6 +1046,7 @@ function ply:update(dt)
     effect.updatelock(self.fadeBlks, dt)
     effect.updatelclear(self.lineEfct, dt)
     effect.updatelpart(self.lPartEfct, dt)
+    effect.updatehde(self.hDropEfct, dt)
     effect.updtextf(self.textEfct, dt)
 end
 
@@ -1219,6 +1242,8 @@ function ply:drawBrd(blkW, blkH)
         effect.drawlock(self.fadeBlks, true, game.tex[self.cblk])
         effect.drawlock(self.lockEfct)
 
+        effect.drawlpart(self.lPartEfct, game.tex[self.cblk])
+
         -- next & hold queue
         -- local sc = 1.075
         local sc = 1.12
@@ -1249,6 +1274,9 @@ function ply:drawBrd(blkW, blkH)
                     0.75, false, false, false, game.tex.danger, c.red)
             end
         end
+
+        effect.drawhde(self.hDropEfct)
+
         if not self.isendly and not self.islndly then
             self:drwPiece(self.cblks[self.brot], self.x, self.y, blkW, blkH,
                 (self.ldly > 0) and (self.ldly - self.ldlytimer) / self.ldly or 1, true, true, settings
@@ -1279,8 +1307,14 @@ function ply:drawBrd(blkW, blkH)
         lg.rectangle("fill", 0, (blkH * #self.brd + 7), (blkW * bwd) * ((self.ldly - self.ldlytimer) / self.ldly), 5)
 
         for i = 1, (self.rr < 11) and self.rr or 11, 1 do
-            lg.setColor(c.white[1] - .65, c.white[2] - .65, c.white[3] - .65, 1)
+            lg.setColor(c.white[1] - .6, c.white[2] - .6, c.white[3] - .6, 1)
             lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 4)
+        end
+        for i = 1, (self.rr < 11) and self.rr or 11, 1 do
+            if i <= self.mr then
+                lg.setColor(c.white[1] - .57, c.white[2] - .57, c.white[3] - .57, 1)
+                lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 22, 6)
+            end
         end
         for i = 1, (self.mr < 11) and self.mr or 11, 1 do
             lg.setColor(c.white[1] - .3, c.white[2] - .3, c.white[3] - .3, 1)
