@@ -2,8 +2,8 @@ local settings = {
     -- visual settings
     colorscheme = "catppuccin_mocha", -- "catppuccin_mocha", "gruvbox"
     blkTheme = "bone",
-    gridopacity = 0.35,               -- ex. 0, 0.5, 1
-    gridtype = 1,                     -- 1: corner dots, 2: grid, 3: checkerboard
+    gridopacity = 0.35,      -- ex. 0, 0.5, 1
+    gridtype = 1,            -- 1: corner dots, 2: grid, 3: checkerboard
     ghostopacity = 0.5,
     ghostcolors = true,
     --TODO: Implement separate ghost texture
@@ -51,11 +51,11 @@ local settings = {
     dcd = 0 / 60,
     arr = 2 / 60,
     sdf = 10 / 10, -- 0 for instant drop
-    ldly = 30 / 60,
+    ldly = 300 / 60,
     endly = 15 / 60,
     lndly = 15 / 60,
     ln_endly = 15 / 60, -- entry delay after line clear (line ARE)
-    ndisp = 6,          -- next display count
+    ndisp = 6,          -- next display count, supports more than 6 queues (any range)
     usehold = true,
     useflip = true,
     forcesonic = false, -- use sonic drop on all rot. systems

@@ -83,8 +83,7 @@ function dbg.gameinfo(ply, bhg)
         end
         lg.setColor(1, 1, 1, 1)
         lg.print(
-            ply:getDanger(bhg) .. "[" .. recvs .. "/" .. ply.yrec .. "]" ..
-            " " ..
+            ply:getDanger(bhg) .. "[" .. recvs .. "/" .. ply.yrec .. "] " .. "(" .. ply.prevgravy .. ") | " ..
             #ply.next ..
             " " ..
             ply.brot ..

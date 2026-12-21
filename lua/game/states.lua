@@ -33,7 +33,7 @@ function states.bMove(blk, mtrx, x, y)
         for my = 1, #blk do
             for mx = 1, #blk[my] do
                 if blk[my][mx] ~= 0 then
-                    local tx, ty = math.floor(x + mx), math.floor(y + my)
+                    local tx, ty = x + mx, math.floor(y + my)
                     if tx < 1 or tx > #mtrx[#mtrx] or ty > #mtrx then
                         return false
                     else
@@ -59,11 +59,11 @@ end
 ---@param y integer
 ---@return number
 function states.lowestCells(blk, mtrx, x, y)
-    local ty = y
+    local ty = math.floor(y)
     while states.bMove(blk, mtrx, x, ty + 1) do
         ty = ty + 1
     end
-    return math.floor(ty)
+    return ty
 end
 
 function states.lowestShift(blk, mtrx, x, y, d, lowy)

@@ -56,7 +56,7 @@ function effect.updatelock(tab, dt)
     end
 end
 
-function effect.removelockefct(tab, y, x, shift)
+function effect.removelockefct(tab, y, x, shift, sinv)
     for i = #tab, 1, -1 do
         local lock = tab[i]
         if not shift then
@@ -73,7 +73,7 @@ function effect.removelockefct(tab, y, x, shift)
             end
         else
             if lock.y <= y then
-                lock.y = lock.y + 1
+                lock.y = lock.y + ((sinv) and -1 or 1)
             end
         end
     end

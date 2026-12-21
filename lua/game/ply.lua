@@ -19,7 +19,9 @@ local lg, lk   = love.graphics, love.keyboard
 local c        = gCol[settings.colorscheme]
 
 local cust_f   = {
-    time = lg.newFont("assets/fonts/Picopixel.ttf", 24, "mono")
+    time = lg.newFont("assets/fonts/Picopixel.ttf", 24, "mono"),
+    -- placeholder, will be replaced with icons soon
+    over = lg.newFont("assets/fonts/Picopixel.ttf", 16, "normal")
 }
 for _, v in pairs(cust_f) do
     v:setFilter("nearest", "nearest")
@@ -58,7 +60,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     -- piece positions
     self.x = 0
     self.y = 0
-    self.lastgravy = 0
+    self.prevgravy = 0
     self.initX = initX
     self.initY = (hmult) and initY + h or initY
     self.yrec = 2
@@ -122,7 +124,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.ctarget = 3
     -- for per-level handling
     -- self.handleidx = 1
-    self.grav = 1 / 60 -- 0 - 20+
+    self.grav = 0.1 -- 0 - 20+
     self.spinReward = 0 -- 0: none, 1: mini, 2: normal
     self.alreadyHold = false
     self.alreadyRot = false
@@ -198,25 +200,22 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.keyfunc = {
         [settings.keys.left] = function()
             self:move(-1)
-            self.lastgravy = math.floor(self.y)
         end,
         [settings.keys.right] = function()
             self:move(1)
-            self.lastgravy = math.floor(self.y)
         end,
         [settings.keys.cw] = function()
             if self.dcd > 0 then
                 self.isdcd = true
             end
             self:rot(1)
-            self.lastgravy = math.floor(self.y)
+
         end,
         [settings.keys.ccw] = function()
             if self.dcd > 0 then
                 self.isdcd = true
             end
             self:rot(-1)
-            self.lastgravy = math.floor(self.y)
         end,
         [settings.keys.flip] = function()
             if self.useflip then
@@ -225,11 +224,9 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
                 end
                 self:rot(2)
             end
-            self.lastgravy = math.floor(self.y)
         end,
         [settings.keys.hdrop] = function()
             self:hDrop()
-            self.lastgravy = math.floor(self.y)
         end,
         [settings.keys.sdrop] = function()
             if self.forcesonic or rot_usesonic then
@@ -238,13 +235,11 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
                     self:lock()
                 end
             end
-            self.lastgravy = math.floor(self.y)
         end,
         [settings.keys.hold] = function()
             if self.usehold then
                 self:holdfunc()
             end
-            self.lastgravy = math.floor(self.y)
         end
     }
     ---@format enable
@@ -332,6 +327,7 @@ end
 function ply:initPos(norotreset)
     local tempY = self.initY
     self.x = self.initX
+    self.prevgravy = 0
     if not states.bMove(self.cblks[1], self.brd, self.initX, tempY) then
         for _ = 1, self.yrec, 1 do
             if not self.hmult then break end
@@ -388,7 +384,7 @@ function ply:initPiece()
     self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
     self.prevlns, self.prevspin = 0, 0
     self.lastkick = 0
-    self.lastgravy = 0
+    self.prevgravy = 0
     self.pieces = self.pieces + 1
     if self.dcd > 0 then
         self.isdcd = true
@@ -416,7 +412,7 @@ end
 function ply:addRows(x, w, h, str)
     local wd, hg = self:getBoardSize()
 
-    for _ = 1, h do
+    for y = 1, h do
         self.brd[#self.brd + 1] = {}
         for xw = 1, wd do
             if xw >= x and xw < x + w then
@@ -425,6 +421,8 @@ function ply:addRows(x, w, h, str)
                 self.brd[#self.brd][xw] = str
             end
         end
+        effect.removelockefct(self.fadeBlks, #self.brd, 0, true, true)
+        effect.removelockefct(self.lockEfct, #self.brd, 0, true, true)
         table.remove(self.brd, 1)
     end
 
@@ -610,6 +608,7 @@ function ply:movefunc(d)
         self.brot, self.d, self.cblk)
     local lastX, lastY          = self.x, self.y
     self.x                      = self.x + d
+    self.prevgravy              = math.floor(self.y)
     if self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) or
         self.y >= states.lowestCells(self.cblks[self.brot], self.brd, lastX, lastY) then
         if self.resetmode == 2 and not self.resetmode == 3 then
@@ -618,17 +617,18 @@ function ply:movefunc(d)
             self.mr = (self.mr > 0) and self.mr - 1 or self.mr
         end
     end
+    if movereset then
+        self.ldlytimer = 0
+    end
     local reset = (self.resetmode == 2) and self.rr or self.mr
     if reset <= 0 and self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) and not self.resetmode == 3 then
         self:lock()
     end
-    if movereset then
-        self.ldlytimer = 0
-    end
 end
 
 function ply:move(d)
-    self.dastimer = 0
+    -- 20g is impossible with this
+    -- self.dastimer = 0
     if states.bMove(self.cblks[self.brot], self.brd, self.x + d, self.y) then
         self:movefunc(d)
     end
@@ -655,6 +655,7 @@ function ply:rot(d)
         local lastX, lastY, lastR = self.x, self.y, self.brot
         self.x, self.y, self.brot, self.lastkick = x, y, tr, kick
         self.prevspin = self:getSpin()
+        self.prevgravy = math.floor(self.y)
         -- rotation reset
         if self.y >= states.lowestCells(self.cblks[self.brot], self.brd, self.x, self.y) or
             self.y >= states.lowestCells(self.cblks[lastR], self.brd, lastX, lastY) then
@@ -741,6 +742,7 @@ function ply:drop(dt)
         else
             self.y = lowestY
         end
+        self.prevgravy = math.floor(self.y)
     end
 end
 
@@ -794,12 +796,12 @@ function ply:lineClear()
 
     local _, cblkstr = self:getBlk()
 
-    if arg[2] == "debug" then
-        print("prevspin: " .. self.prevspin .. " [" .. cblkstr .. ", #" .. self.pieces .. "/" .. self.prevlns .. "]")
-        if self:getClear() then
-            print("all clear [" .. tostring(self:getClear()) .. ", " .. self.prevlns .. "]")
-        end
-    end
+    -- if arg[2] == "debug" then
+    --     print("prevspin: " .. self.prevspin .. " [" .. cblkstr .. ", #" .. self.pieces .. "/" .. self.prevlns .. "]")
+    --     if self:getClear() then
+    --         print("all clear [" .. tostring(self:getClear()) .. ", " .. self.prevlns .. "]")
+    --     end
+    -- end
 
     if self.prevlns > 0 and self.prevlns <= #self.lnfuncs then
         if self.lnfuncs[self.prevlns] and type(self.lnfuncs[self.prevlns]) == "function" then
@@ -879,6 +881,7 @@ function ply:hDrop()
         end
     end
     self.y = lowY
+    self.prevgravy = math.floor(self.y)
     if not self.forcesonic then
         if not rot_usesonic then
             self:lock()
@@ -919,13 +922,13 @@ function ply:holdfunc(norotreset)
 end
 
 function ply:key(k)
-    for _, ky in pairs(settings.keys) do
-        if k == ky then
-            self.keys = self.keys + 1
-            break
-        end
-    end
     if self.cblks and not self.isfail and not self.isendly and not self.islndly then
+        for _, ky in pairs(settings.keys) do
+            if k == ky then
+                self.keys = self.keys + 1
+                break
+            end
+        end
         if self.keyfunc[k] then
             self.keyfunc[k]()
         end
@@ -957,9 +960,22 @@ function ply:update(dt)
         if not self.isendly and not self.islndly then
             if lowestY - self.y >= self.grav then
                 self.y = self.y + gUpd
-                self.prevspin = 0
+                if states.bMove(self.cblks[self.brot], self.brd, self.x, self.y + 1) then
+                    self.prevspin = 0
+                end
             else
                 self.y = lowestY
+                if (rot_usesonic or self.forcesonic) and math.floor(self.y) ~= self.prevgravy then
+                    self.ldlytimer = 0
+                end
+                self.prevgravy = math.floor(self.y)
+            end
+
+            if (rot_usesonic or self.forcesonic) then
+                if math.floor(self.y) ~= self.prevgravy then
+                    self.ldlytimer = 0
+                    self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
+                end
             end
 
             if self.y >= lowestY then
@@ -973,12 +989,8 @@ function ply:update(dt)
                     self:lock()
                 end
             else
-                if (math.floor(self.y) ~= self.lastgravy and (rot_usesonic or self.forcesonic)) then
+                if not (rot_usesonic or self.forcesonic) then
                     self.ldlytimer = 0
-                end
-                -- might not be accurate
-                if rot_usesonic and (math.floor(self.y) ~= self.lastgravy) then
-                    self.mr, self.rr = (type(mr) ~= "nil") and mr or 0, (type(rr) ~= "nil") and rr or 0
                 end
             end
         end
@@ -1114,12 +1126,64 @@ function ply:drwUI(blkW, blkH)
     -- place ui elements here
     effect.drawtextf(self.textEfct)
     lg.setColor(1, 1, 1, 1)
-    lg.print(tools.formatTime(self.time), cust_f.time, blkW * bwd + 40, (blkH * bhg) + -cust_f.time:getHeight() - 6)
+    lg.print(tools.formatTime(self.time), cust_f.time, blkW * bwd + 40,
+        ((self.hmult) and blkH * bhg or 0) + -cust_f.time:getHeight() - 6)
     lg.pop()
 end
 
-function ply:drwOverlay()
-    --TODO: Finish input overlay
+local xinit, yinit = 21, 27.4
+local keyvars = {
+    game = {
+        [settings.keys.left] = { xinit, yinit, 1, 1 },
+        [settings.keys.right] = { xinit + 2, yinit, 1, 1 },
+        [settings.keys.hdrop] = { xinit + 1, yinit - 1, 1, 1 },
+        [settings.keys.sdrop] = { xinit + 1, yinit, 1, 1 },
+        [settings.keys.cw] = { xinit + (4 - .6), yinit - 1, 1, 1 },
+        [settings.keys.ccw] = { xinit + (5 - .6), yinit - 1, 1, 1 },
+        [settings.keys.flip] = { xinit + (6 - .6), yinit - 1, 1, 1 },
+        [settings.keys.hold] = { xinit + (4 - .6), yinit, 3, 1 },
+    },
+}
+if arg[2] == "debug" then
+    keyvars.debug = {
+        ["e"] = { xinit + (7.5 - .6), yinit - 1, 1, 1 },
+        ["t"] = { xinit + (8.5 - .6), yinit - 1, 1, 1 },
+        ["r"] = { xinit + (7.5 - .6), yinit, 1, 1 },
+    }
+end
+
+function ply:drwOverlay(blkW, blkH)
+    local blW, blH = blkW / 1.45, blkH / 1.45
+    local _, bhg = self:getBoardSize()
+    local function dispkeys(k, x, y, w, h, owd, col, colactive, colbgactive, colo, coloactive)
+        local x, y, w, h = blW * x, blH * y, blW * w, blH * h
+        local is_k = lk.isDown(k) and (not self.isfail)
+        if not game.isPaused then
+            lg.setLineWidth(1)
+            lg.setLineWidth(owd)
+            lg.setColor((is_k) and coloactive or colo)
+            lg.rectangle("line", x, y, w, h)
+            lg.setLineWidth(1)
+
+            lg.setColor((is_k) and colbgactive or { 1, 1, 1, 0 })
+            lg.rectangle("fill", x, y, w, h)
+            lg.setColor((is_k) and colactive or col)
+            lg.printf((string.len(k) <= 1) and string.sub(string.upper(k), 1, 1) or string.sub(k, 1, 1), cust_f.over, x,
+                y + (cust_f.over:getHeight() / 4), w,
+                "center")
+        end
+    end
+
+    lg.push()
+    lg.translate(0, blkH * ((self.hmult) and bhg or 0))
+    for k, _ in pairs(keyvars) do
+        for ky, _ in pairs(keyvars[k]) do
+            local key = keyvars[k][ky]
+            dispkeys(ky, key[1], key[2], key[3], key[4], 1.5 * (blkH / 32), c.white, c.board, c.white,
+                c.white, c.white)
+        end
+    end
+    lg.pop()
 end
 
 function ply:drwPiece(blks, blkX, blkY, blkW, blkH, a, ghost, persp, rotcenter, tex, coloverride)
@@ -1303,22 +1367,23 @@ function ply:drawBrd(blkW, blkH)
     lg.setLineWidth(1)
 
     if settings.advancedinfo then
+        local barw = blkW / 1.5
         lg.setColor(c.white[1] - .1, c.white[2] - .1, c.white[3] - .1, lerp.linear(1, 0.25, self.ldlytimer / self.ldly))
         lg.rectangle("fill", 0, (blkH * #self.brd + 7), (blkW * bwd) * ((self.ldly - self.ldlytimer) / self.ldly), 5)
 
         for i = 1, (self.rr < 11) and self.rr or 11, 1 do
             lg.setColor(c.white[1] - .6, c.white[2] - .6, c.white[3] - .6, 1)
-            lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 4)
+            lg.rectangle("fill", (barw + (barw * .4)) * (i - 1), blkH * #self.brd + 17, barw, 4)
         end
         for i = 1, (self.rr < 11) and self.rr or 11, 1 do
             if i <= self.mr then
                 lg.setColor(c.white[1] - .57, c.white[2] - .57, c.white[3] - .57, 1)
-                lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 22, 6)
+                lg.rectangle("fill", (barw + (barw * .4)) * (i - 1), blkH * #self.brd + 17, barw, 6)
             end
         end
         for i = 1, (self.mr < 11) and self.mr or 11, 1 do
             lg.setColor(c.white[1] - .3, c.white[2] - .3, c.white[3] - .3, 1)
-            lg.rectangle("fill", (20 + 8) * (i - 1), blkH * #self.brd + 17, 20, 4)
+            lg.rectangle("fill", (barw + (barw * .4)) * (i - 1), blkH * #self.brd + 17, barw, 4)
         end
     end
 
@@ -1331,6 +1396,7 @@ function ply:drawBrd(blkW, blkH)
     end
 
     self:drwUI(blkW, blkH)
+    self:drwOverlay(blkW, blkH)
     dbg.gameinfo(self, bhg)
 
     -- end of playfield area

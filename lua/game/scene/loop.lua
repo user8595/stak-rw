@@ -11,10 +11,10 @@ function loop.game(...)
     local ply, dt = arg[1], arg[#arg]
     if not game.isPaused then
         if not ply.isCountdown and not game.isPauseDelay then
-            if lk.isDown(settings.keys.left) and not lk.isDown(settings.keys.right) then
+            if lk.isDown(settings.keys.left) then
                 ply:shiftBlk(-1, lk.isDown(settings.keys.sdrop), dt)
             end
-            if lk.isDown(settings.keys.right) and not lk.isDown(settings.keys.left) then
+            if lk.isDown(settings.keys.right) then
                 ply:shiftBlk(1, lk.isDown(settings.keys.sdrop), dt)
             end
             if lk.isDown(settings.keys.sdrop) then
