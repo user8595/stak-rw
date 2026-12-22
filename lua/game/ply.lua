@@ -124,7 +124,7 @@ function ply:new(initX, initY, brdX, brdY, w, h, hmult, das, dcd, arr, sdf, ldly
     self.ctarget = 3
     -- for per-level handling
     -- self.handleidx = 1
-    self.grav = 0.1 -- 0 - 20+
+    self.grav = 1 / 60 -- 0 - 20+
     self.spinReward = 0 -- 0: none, 1: mini, 2: normal
     self.alreadyHold = false
     self.alreadyRot = false
